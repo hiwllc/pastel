@@ -2,6 +2,8 @@ import { NavLink, Outlet } from 'react-router-dom'
 import type React from 'react'
 import { MusicNotes, HouseSimple, Heart, ListPlus } from 'phosphor-react'
 import { cn } from '../../shared/utils'
+import { Player } from './components/player'
+import { MOCK_LATEST } from './mocks'
 
 type NavigationItem = { title: string; url: string; icon?: React.ReactNode }
 type NavigationType = Array<NavigationItem>
@@ -21,7 +23,7 @@ const MENU_ITEMS: NavigationType = [
     icon: <MusicNotes size={12} />,
   },
   {
-    title: 'Curtidas',
+    title: 'Favoritas',
     url: '/liked',
     icon: <Heart size={12} />,
   },
@@ -102,11 +104,10 @@ export function Layout() {
         </div>
       </aside>
 
-      <main className="h-dvh overflow-y-scroll">
+      <main className="h-dvh overflow-y-scroll pb-28">
         <Outlet />
 
-        {/* hack para adicionar espaço embaixo */}
-        <div className="mt-10" />
+        <Player track={MOCK_LATEST[0]} />
       </main>
     </div>
   )

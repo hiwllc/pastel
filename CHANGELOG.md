@@ -13,6 +13,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Com
 - Tailwind para estilização
 - Roteamento do renderer configurado com `react-router-dom` e `electron-router-dom`
 - Inteface da página inicial com barra lateral para navegação
+- Páginas de Biblioteca e Favoritas adicionadas
+- Player Adicionado
 
 ### Changed
 - _(nada ainda)_

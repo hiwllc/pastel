@@ -1,16 +1,12 @@
+import { Header } from '@renderer/components/header';
+import { TrackCard } from '@renderer/components/track-card';
+import { MOCK_LATEST } from '@renderer/mocks';
 import type React from 'react'
 
 type NavigationItem = { title: string; url: string; icon?: React.ReactNode }
 type NavigationPlaylistType = Array<
   Omit<NavigationItem, 'icon'> & { color: string }
 >
-// @todo precisa corrigir o tipo de playlist
-type TrackItem = {
-  title: string
-  playlist: { color: string }
-  artist: string
-  url: string
-}
 
 const MOCK_PLAYLISTS: NavigationPlaylistType = [
   {
@@ -25,34 +21,10 @@ const MOCK_PLAYLISTS: NavigationPlaylistType = [
   },
 ]
 
-const MOCK_LATEST: Array<TrackItem> = [
-  {
-    title: 'Walk The Line',
-    url: '<cuid>',
-    playlist: {
-      color: 'bg-accent-pink/30',
-    },
-    artist: 'WLLC',
-  },
-  {
-    title: 'Pieces Of Me',
-    url: '<cuid>',
-    playlist: {
-      color: 'bg-accent-pink/30',
-    },
-    artist: 'WLLC',
-  },
-]
-
 export function HomePage() {
   return (
     <div className="w-full h-dvh grid place-items-center">
-      <header className="w-full h-20 flex items-center justify-between px-10">
-        <h3 className="font-medium text-pastel-400">Bom dia, Wallace</h3>
-        <div className="size-12 grid place-items-center bg-pastel-300 rounded-full">
-          <span className="text-sm text-pastel-700/50">WO</span>
-        </div>
-      </header>
+      <Header />
 
       <div className="w-full h-[calc(100dvh-80px)] px-10 space-y-10">
         {/* Grid de Playlists */}
@@ -96,30 +68,7 @@ export function HomePage() {
           {/* Playlists recentes */}
           <div>
             {MOCK_LATEST.map((track) => (
-              <div
-                className="flex gap-3 items-center p-2 hover:bg-pastel-200/60 rounded-xl transition-colors"
-                key={track.url}
-              >
-                <div className={`size-12 ${track.playlist.color} rounded-xl`} />
-
-                <div className="leading-tight">
-                  <h3 className="text-sm font-medium text-pastel-800">
-                    {track.title}
-                  </h3>
-                  <small className="text-xs font-medium text-pastel-400/60">
-                    {track.artist}
-                  </small>
-                </div>
-
-                <span className="text-xs text-pastel-400/50 ml-auto">
-                  há 12 min
-                </span>
-
-                {/* <div className="w-full">
-                  <h3 className="text-wrap text-sm text-pastel-900 font-medium">{playlist.title}</h3>
-                  <small className="text-pastel-400/80">19 músicas</small>
-                </div> */}
-              </div>
+              <TrackCard track={track} key={track.url} />
             ))}
           </div>
         </div>

@@ -33,6 +33,7 @@ Critérios de aceite:
 - [ ] Play/pause/seek funcionando para os formatos suportados
 - [ ] Waveform renderizada na UI
 - [ ] Estado do player (faixa atual, posição) não trava a UI
+- [ ] Precisa estar no tray
 
 ---
 
