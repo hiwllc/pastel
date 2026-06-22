@@ -1,6 +1,6 @@
-import { Header } from '@renderer/components/header';
-import { TrackCard } from '@renderer/components/track-card';
-import { MOCK_LATEST } from '@renderer/mocks';
+import { Header } from '@renderer/components/header'
+import { TrackCard } from '@renderer/components/track-card'
+import { MOCK_LATEST } from '@renderer/mocks'
 import type React from 'react'
 
 type NavigationItem = { title: string; url: string; icon?: React.ReactNode }
@@ -68,7 +68,10 @@ export function HomePage() {
           {/* Playlists recentes */}
           <div>
             {MOCK_LATEST.map((track) => (
-              <TrackCard track={track} key={track.url} />
+              <TrackCard
+                track={{ ...track, color: track.playlist.color }}
+                key={track.url}
+              />
             ))}
           </div>
         </div>

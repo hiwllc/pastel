@@ -1,10 +1,9 @@
 import { Route } from 'react-router-dom'
 import { Router } from '../../shared/electron-router'
-import { HomePage } from './pages/home'
-import { LikedPage } from './pages/liked'
-import { LibraryPage } from './pages/library'
-
 import { Layout } from './layout'
+import { HomePage } from './pages/home'
+import { LibraryPage } from './pages/library'
+import { LikedPage } from './pages/liked'
 
 export function AppRoutes(): React.JSX.Element {
   return (

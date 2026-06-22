@@ -55,6 +55,7 @@ src/
 - Lógica de domínio (BPM/key detection, parsing/geração de XML) separada da camada de UI — deve ser testável sem renderizar nada.
 - Sem `console.log` solto em código de produção; usar um logger central.
 - Formatação e lint seguem o Biome — não introduzir regras conflitantes de ESLint/Prettier.
+- Nunca use o comparador && para renderição condicional prefira sempre usar ternário, em vez de `condition && render` use `condition ? render : null`
 
 ## Conhecimento de domínio que o agente precisa ter
 

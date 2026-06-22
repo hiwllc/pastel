@@ -1,5 +1,5 @@
-import type { TrackItem } from "@renderer/mocks"
-import { Pause, Play, SkipBack, SkipForward, SpeakerLow } from "phosphor-react"
+import type { TrackItem } from '@renderer/mocks'
+import { Pause, SkipBack, SkipForward, SpeakerLow } from 'phosphor-react'
 
 type Props = {
   track: TrackItem
@@ -13,9 +13,7 @@ export function Player({ track }: Props) {
         <div className={`size-11 ${track.playlist.color} rounded-xl`} />
 
         <div className="leading-px">
-          <h3 className="text-sm font-medium text-pastel-800">
-            {track.title}
-          </h3>
+          <h3 className="text-sm font-medium text-pastel-800">{track.title}</h3>
           <small className="text-xs font-medium text-pastel-400/60">
             {track.artist}
           </small>
@@ -27,16 +25,25 @@ export function Player({ track }: Props) {
         {/* controls */}
         <div className="space-y-2">
           <div className="flex items-center justify-evenly">
-            <button type="button" className="text-pastel-600 hover:text-pastel-300">
+            <button
+              type="button"
+              className="text-pastel-600 hover:text-pastel-300"
+            >
               <SkipBack size={16} />
             </button>
 
-            <button type="button" className="text-pastel-600 hover:text-pastel-300">
+            <button
+              type="button"
+              className="text-pastel-600 hover:text-pastel-300"
+            >
               <Pause size={20} />
               {/* <Play size={20} /> */}
             </button>
 
-            <button type="button" className="text-pastel-600 hover:text-pastel-300">
+            <button
+              type="button"
+              className="text-pastel-600 hover:text-pastel-300"
+            >
               <SkipForward size={16} />
             </button>
           </div>

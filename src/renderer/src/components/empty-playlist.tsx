@@ -1,6 +1,11 @@
 import { FolderOpen } from 'phosphor-react'
 
-export function EmptyPlaylist() {
+type Props = {
+  isScanning: boolean
+  onSelect: () => void
+}
+
+export function EmptyPlaylist({ isScanning, onSelect }: Props) {
   return (
     <div className="flex flex-col items-center gap-5 w-full max-w-sm">
       <div className="size-24 block rounded-3xl bg-pastel-200/60" />
@@ -12,10 +17,12 @@ export function EmptyPlaylist() {
 
       <button
         type="button"
+        onClick={onSelect}
+        disabled={isScanning}
         className="w-full flex items-center justify-center gap-2 text-sm p-2 px-3 bg-pastel-300/20 rounded-md text-pastel-600 group hover:bg-pastel-300 hover:text-pastel-700 transition-all"
       >
         <FolderOpen size={16} className="group-hover:-translate-x-0.5" />
-        Selecionar Pasta
+        {isScanning ? 'Indexando músicas...' : 'Selecionar pasta'}
       </button>
     </div>
   )

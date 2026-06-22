@@ -15,6 +15,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Com
 - Inteface da página inicial com barra lateral para navegação
 - Páginas de Biblioteca e Favoritas adicionadas
 - Player Adicionado
+- Importação recursiva de biblioteca local com metadata, persistência SQLite e listagem na UI
 
 ### Changed
 - _(nada ainda)_

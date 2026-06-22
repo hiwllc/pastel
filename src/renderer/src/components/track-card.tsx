@@ -1,8 +1,16 @@
-import type { TrackItem } from "@renderer/mocks"
-import { DotsThree, Play } from "phosphor-react"
+import { DotsThree, Play } from 'phosphor-react'
+
+type TrackCardItem = {
+  title: string
+  artist: string
+  url: string
+  duration?: number | null
+  order?: number
+  color?: string
+}
 
 type Props = {
-  track: TrackItem & { order: number }
+  track: TrackCardItem
 }
 
 function duration(ms: number) {
@@ -21,16 +29,21 @@ export function TrackCard({ track }: Props) {
     >
       <div className="relative size-4">
         {/* @todo aqui vamos precisar consultar o status de playing */}
-        <Play size={12} className="text-pastel-400 absolute translate-x-1 -translate-y-3 opacity-0 group-hover:translate-y-0.5 group-hover:opacity-100 transition-all" />
-        <span className="text-pastel-300 text-xs absolute translate-x-2 group-hover:translate-y-3 group-hover:opacity-0 transition-all">{track.order}</span>
+        <Play
+          size={12}
+          className="text-pastel-400 absolute translate-x-1 -translate-y-3 opacity-0 group-hover:translate-y-0.5 group-hover:opacity-100 transition-all"
+        />
+        <span className="text-pastel-300 text-xs absolute translate-x-2 group-hover:translate-y-3 group-hover:opacity-0 transition-all">
+          {track.order}
+        </span>
       </div>
 
-      <div className={`size-11 ${track.playlist.color} rounded-xl`} />
+      <div
+        className={`size-11 ${track.color ?? 'bg-accent-pink/30'} rounded-xl`}
+      />
 
       <div className="leading-tight">
-        <h3 className="text-sm font-medium text-pastel-800">
-          {track.title}
-        </h3>
+        <h3 className="text-sm font-medium text-pastel-800">{track.title}</h3>
         <small className="text-xs font-medium text-pastel-400/60">
           {track.artist}
         </small>

@@ -1,9 +1,13 @@
 import { join } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import { registerRoute } from '../shared/electron-router'
-import { ipcHandlers } from './ipc-handlers'
+import { IPC_CHANNELS } from '../shared/ipc'
+import { initializeDatabase } from './database'
+import { createIpcHandlers } from './ipc-handlers'
+import { createLibraryRepository } from './library-repository'
+import { createLibraryScanner } from './library-scanner'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -42,11 +46,29 @@ function createWindow(): void {
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.pastelplay')
 
+  const database = initializeDatabase()
+  const repository = createLibraryRepository(database)
+  const scanLibrary = createLibraryScanner({ repository })
+  const ipcHandlers = createIpcHandlers({
+    repository,
+    scanLibrary,
+    chooseLibraryDirectory: async () => {
+      const result = await dialog.showOpenDialog({
+        title: 'Selecionar pasta de músicas',
+        properties: ['openDirectory'],
+      })
+
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    },
+  })
+
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  ipcMain.handle('ping', ipcHandlers.ping)
+  ipcMain.handle(IPC_CHANNELS.ping, ipcHandlers.ping)
+  ipcMain.handle(IPC_CHANNELS.libraryList, ipcHandlers.listLibrary)
+  ipcMain.handle(IPC_CHANNELS.libraryScan, ipcHandlers.scanLibrary)
 
   createWindow()
 

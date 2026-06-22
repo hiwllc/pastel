@@ -11,16 +11,16 @@ Setup do Electron + Vite + React + TypeScript strict + Biome + dependências de 
 ---
 
 ## 1. Importação e indexação de biblioteca local
-**Status:** 🔲 pendente
+**Status:** ✅ feito
 
-Permitir que o usuário aponte uma ou mais pastas do sistema de arquivos e o app escaneie, leia metadata (artista, título, álbum, duração, etc.) e indexe os arquivos de áudio (MP3, WAV, FLAC) num banco local.
+Permitir que o usuário aponte uma pasta do sistema de arquivos e o app escaneie de forma recursiva as pastas dentro da principal, leia metadata (artista, título, álbum, duração, etc.) e indexe os arquivos de áudio (MP3, WAV, FLAC, AIFF) num banco local.
 
 Critérios de aceite:
-- [ ] Usuário consegue selecionar uma pasta via diálogo nativo do Electron
-- [ ] Scan roda no processo `main` (nunca no renderer)
-- [ ] Metadata é extraída e persistida no banco local (better-sqlite3 + Drizzle)
-- [ ] Re-scan não duplica faixas já indexadas
-- [ ] Lista de faixas aparece na UI do renderer
+- [x] Usuário consegue selecionar uma pasta via diálogo nativo do Electron
+- [x] Scan roda no processo `main` (nunca no renderer)
+- [x] Metadata é extraída e persistida no banco local (better-sqlite3 + Drizzle)
+- [x] Re-scan não duplica faixas já indexadas
+- [x] Lista de faixas aparece na UI do renderer
 
 ---
 
