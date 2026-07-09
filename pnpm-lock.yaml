@@ -55,7 +55,7 @@ importers:
         specifier: ^7.6.13
         version: 7.6.13
       '@types/node':
-        specifier: ^22.19.1
+        specifier: ^22.19.21
         version: 22.19.21
       '@types/react':
         specifier: ^19.2.7

@@ -11,6 +11,10 @@ type MetadataReader = (path: string) => Promise<{
     title?: string
     artist?: string
     album?: string
+    picture?: Array<{
+      data: Uint8Array
+      format: string
+    }>
   }
   format: {
     duration?: number
@@ -27,12 +31,20 @@ export function isSupportedAudioFile(path: string): boolean {
   return SUPPORTED_EXTENSIONS.has(extname(path).toLowerCase())
 }
 
+export function shouldIgnoreFileSystemEntry(name: string): boolean {
+  return name.startsWith('.') || name.startsWith('_')
+}
+
 export async function findAudioFiles(
   directory: string,
 ): Promise<Array<string>> {
   const entries = await readdir(directory, { withFileTypes: true })
   const files = await Promise.all(
     entries.map(async (entry) => {
+      if (shouldIgnoreFileSystemEntry(entry.name)) {
+        return []
+      }
+
       const path = join(directory, entry.name)
 
       if (entry.isDirectory()) {
@@ -62,11 +74,14 @@ export function createLibraryScanner({
           stat(path),
         ])
         const extension = extname(path).slice(1).toUpperCase()
+        const cover = metadata.common.picture?.[0]
         const track: TrackUpsert = {
           path,
           title: metadata.common.title?.trim() || basename(path, extname(path)),
           artist: metadata.common.artist?.trim() || 'Artista desconhecido',
           album: metadata.common.album?.trim() || null,
+          coverData: cover ? Buffer.from(cover.data) : null,
+          coverMimeType: cover?.format || null,
           duration: metadata.format.duration
             ? Math.round(metadata.format.duration * 1000)
             : null,

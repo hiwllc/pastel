@@ -18,7 +18,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Com
 - Importação recursiva de biblioteca local com metadata, persistência SQLite e listagem na UI
 
 ### Changed
-- _(nada ainda)_
+- Listagem da biblioteca agora é paginada (IPC `library:list` recebe `limit`/`offset`), com botão "Carregar mais" na página de Biblioteca em vez de carregar todas as faixas de uma vez
 
 ### Fixed
 - _(nada ainda)_

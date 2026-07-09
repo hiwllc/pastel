@@ -5,6 +5,7 @@ type TrackCardItem = {
   artist: string
   url: string
   duration?: number | null
+  coverUrl?: string | null
   order?: number
   color?: string
 }
@@ -27,20 +28,25 @@ export function TrackCard({ track }: Props) {
       className="flex group gap-3 items-center p-2 px-4 hover:bg-pastel-200/60 rounded-xl transition-colors"
       key={track.url}
     >
-      <div className="relative size-4">
+      <div className="relative w-4 h-3">
         {/* @todo aqui vamos precisar consultar o status de playing */}
         <Play
           size={12}
           className="text-pastel-400 absolute translate-x-1 -translate-y-3 opacity-0 group-hover:translate-y-0.5 group-hover:opacity-100 transition-all"
         />
-        <span className="text-pastel-300 text-xs absolute translate-x-2 group-hover:translate-y-3 group-hover:opacity-0 transition-all">
-          {track.order}
-        </span>
       </div>
 
-      <div
-        className={`size-11 ${track.color ?? 'bg-accent-pink/30'} rounded-xl`}
-      />
+      {track.coverUrl ? (
+        <img
+          src={track.coverUrl}
+          alt=""
+          className="size-11 rounded-xl object-cover"
+        />
+      ) : (
+        <div
+          className={`size-11 ${track.color ?? 'bg-accent-pink/30'} rounded-xl`}
+        />
+      )}
 
       <div className="leading-tight">
         <h3 className="text-sm font-medium text-pastel-800">{track.title}</h3>

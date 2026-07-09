@@ -7,7 +7,7 @@ type Props = {
 
 export function Player({ track }: Props) {
   return (
-    <div className="fixed flex space-x-14 items-center px-4 py-6 bottom-0 bg-pastel-100 border-t border-t-pastel-300 w-[calc(100%-240px)]">
+    <div className="fixed flex justify-between space-x-14 items-center px-4 py-6 bottom-0 bg-pastel-100 border-t border-t-pastel-300 w-[calc(100%-240px)]">
       {/* Track Info */}
       <div className="flex gap-2 items-center">
         <div className={`size-11 ${track.playlist.color} rounded-xl`} />
@@ -21,7 +21,7 @@ export function Player({ track }: Props) {
       </div>
 
       {/* Player */}
-      <div className="flex-1">
+      <div className="flex-1 w-full max-w-sm">
         {/* controls */}
         <div className="space-y-2">
           <div className="flex items-center justify-evenly">

@@ -7,6 +7,7 @@ import {
   createLibraryScanner,
   findAudioFiles,
   isSupportedAudioFile,
+  shouldIgnoreFileSystemEntry,
 } from './library-scanner'
 
 const temporaryDirectories: Array<string> = []
@@ -32,17 +33,36 @@ describe('library scanner', () => {
     expect(isSupportedAudioFile('/music/cover.jpg')).toBe(false)
   })
 
+  it('ignores files and directories starting with dot or underscore', () => {
+    expect(shouldIgnoreFileSystemEntry('.hidden.mp3')).toBe(true)
+    expect(shouldIgnoreFileSystemEntry('_temporary.wav')).toBe(true)
+    expect(shouldIgnoreFileSystemEntry('track.flac')).toBe(false)
+  })
+
   it('finds supported files recursively', async () => {
     const directory = await createTemporaryDirectory()
     const nestedDirectory = join(directory, 'set')
-    await mkdir(nestedDirectory)
+    const hiddenDirectory = join(directory, '.hidden')
+    const temporaryDirectory = join(directory, '_temporary')
+    await Promise.all([
+      mkdir(nestedDirectory),
+      mkdir(hiddenDirectory),
+      mkdir(temporaryDirectory),
+    ])
     await Promise.all([
       writeFile(join(directory, 'first.mp3'), ''),
+      writeFile(join(directory, '.hidden.mp3'), ''),
+      writeFile(join(directory, '_temporary.wav'), ''),
       writeFile(join(nestedDirectory, 'second.flac'), ''),
       writeFile(join(nestedDirectory, 'cover.jpg'), ''),
+      writeFile(join(hiddenDirectory, 'third.mp3'), ''),
+      writeFile(join(temporaryDirectory, 'fourth.aiff'), ''),
     ])
 
-    await expect(findAudioFiles(directory)).resolves.toEqual(
+    const files = await findAudioFiles(directory)
+
+    expect(files).toHaveLength(2)
+    expect(files).toEqual(
       expect.arrayContaining([
         join(directory, 'first.mp3'),
         join(nestedDirectory, 'second.flac'),
@@ -56,8 +76,9 @@ describe('library scanner', () => {
     await writeFile(path, 'audio')
     const persisted: Array<TrackUpsert> = []
     const repository: LibraryRepository = {
-      list: vi.fn(() => []),
+      list: vi.fn(() => ({ tracks: [], total: 0 })),
       upsert: (track) => persisted.push(track),
+      deleteAll: vi.fn(() => 0),
     }
     const scan = createLibraryScanner({
       repository,
@@ -65,6 +86,12 @@ describe('library scanner', () => {
         common: {
           artist: 'Pastel Artist',
           album: 'Pastel Album',
+          picture: [
+            {
+              data: new Uint8Array([1, 2, 3]),
+              format: 'image/jpeg',
+            },
+          ],
         },
         format: {
           duration: 123.456,
@@ -84,8 +111,10 @@ describe('library scanner', () => {
       title: 'fallback-name',
       artist: 'Pastel Artist',
       album: 'Pastel Album',
+      coverMimeType: 'image/jpeg',
       duration: 123456,
       format: 'WAVE',
     })
+    expect(persisted[0]?.coverData).toEqual(Buffer.from([1, 2, 3]))
   })
 })

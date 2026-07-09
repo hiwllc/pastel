@@ -1,4 +1,4 @@
-import { Heart, HouseSimple, ListPlus, MusicNotes } from 'phosphor-react'
+import { Heart, HouseSimple, ListPlus, MusicNotes, Trash } from 'phosphor-react'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
@@ -49,13 +49,14 @@ export function Layout() {
   const [hasTracks, setHasTracks] = useState(false)
   const [isLoadingLibrary, setIsLoadingLibrary] = useState(true)
   const [isScanning, setIsScanning] = useState(false)
+  const [isResetting, setIsResetting] = useState(false)
   const [libraryError, setLibraryError] = useState<string | null>(null)
 
   const loadLibraryState = useCallback(async () => {
     try {
       setLibraryError(null)
-      const tracks = await window.api.library.list()
-      setHasTracks(tracks.length > 0)
+      const { total } = await window.api.library.list({ limit: 1, offset: 0 })
+      setHasTracks(total > 0)
     } catch {
       setLibraryError('Não foi possível carregar sua biblioteca.')
     } finally {
@@ -89,9 +90,25 @@ export function Layout() {
     }
   }
 
+  const resetApplication = async () => {
+    try {
+      setIsResetting(true)
+      setLibraryError(null)
+      const result = await window.api.library.reset()
+
+      if (result.confirmed) {
+        await loadLibraryState()
+      }
+    } catch {
+      setLibraryError('Não foi possível resetar o aplicativo.')
+    } finally {
+      setIsResetting(false)
+    }
+  }
+
   return (
     <div className="w-full h-dvh bg-pastel-50 grid grid-cols-[240px_1fr]">
-      <aside className="w-full h-dvh bg-pastel-100 border-r border-r-pastel-300 p-3 space-y-4">
+      <aside className="relative w-full h-dvh bg-pastel-100 border-r border-r-pastel-300 p-3 space-y-4">
         <h1 className="text-sm font-semibold text-pastel-900 flex gap-2 items-center px-3">
           <MusicNotes size={16} />
           Pastel
@@ -150,6 +167,18 @@ export function Layout() {
             </div>
           ) : null}
         </div>
+
+        {hasTracks ? (
+          <button
+            type="button"
+            onClick={resetApplication}
+            disabled={isResetting}
+            className="absolute bottom-3 left-3 flex w-[216px] items-center gap-2 rounded-sm px-3 py-2 text-xs text-pastel-400 transition-colors hover:bg-accent-pink/20 hover:text-pastel-700 disabled:opacity-60"
+          >
+            <Trash size={12} />
+            {isResetting ? 'Resetando...' : 'Resetar aplicativo'}
+          </button>
+        ) : null}
       </aside>
 
       <main className="h-dvh overflow-y-scroll pb-28">

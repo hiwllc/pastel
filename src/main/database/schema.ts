@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { blob, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const tracks = sqliteTable('tracks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -6,6 +6,8 @@ export const tracks = sqliteTable('tracks', {
   title: text('title').notNull(),
   artist: text('artist').notNull(),
   album: text('album'),
+  coverData: blob('cover_data', { mode: 'buffer' }),
+  coverMimeType: text('cover_mime_type'),
   duration: integer('duration'),
   format: text('format').notNull(),
   fileSize: integer('file_size').notNull(),

@@ -20,6 +20,8 @@ export function initializeDatabase() {
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
       album TEXT,
+      cover_data BLOB,
+      cover_mime_type TEXT,
       duration INTEGER,
       format TEXT NOT NULL,
       file_size INTEGER NOT NULL,
@@ -28,6 +30,21 @@ export function initializeDatabase() {
       updated_at INTEGER NOT NULL
     )
   `)
+
+  const hasCoverData = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('cover_data')
+  const hasCoverMimeType = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('cover_mime_type')
+
+  if (!hasCoverData) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_data BLOB')
+  }
+
+  if (!hasCoverMimeType) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_mime_type TEXT')
+  }
 
   return drizzle(sqlite, { schema })
 }

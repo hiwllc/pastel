@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
+import type { LibraryListParams } from '../shared/library'
 import { initializeDatabase } from './database'
 import { createIpcHandlers } from './ipc-handlers'
 import { createLibraryRepository } from './library-repository'
@@ -52,6 +53,21 @@ app.whenReady().then(() => {
   const ipcHandlers = createIpcHandlers({
     repository,
     scanLibrary,
+    confirmLibraryReset: async () => {
+      const result = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Resetar aplicativo',
+        message: 'Remover todas as músicas indexadas?',
+        detail:
+          'Os arquivos de áudio originais não serão apagados. Apenas os dados salvos no Pastel serão removidos.',
+        buttons: ['Cancelar', 'Resetar aplicativo'],
+        cancelId: 0,
+        defaultId: 0,
+        noLink: true,
+      })
+
+      return result.response === 1
+    },
     chooseLibraryDirectory: async () => {
       const result = await dialog.showOpenDialog({
         title: 'Selecionar pasta de músicas',
@@ -67,7 +83,11 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle(IPC_CHANNELS.ping, ipcHandlers.ping)
-  ipcMain.handle(IPC_CHANNELS.libraryList, ipcHandlers.listLibrary)
+  ipcMain.handle(
+    IPC_CHANNELS.libraryList,
+    (_event, params: LibraryListParams) => ipcHandlers.listLibrary(params),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryReset, ipcHandlers.resetLibrary)
   ipcMain.handle(IPC_CHANNELS.libraryScan, ipcHandlers.scanLibrary)
 
   createWindow()
