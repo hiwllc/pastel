@@ -1,6 +1,6 @@
 {
   "name": "pastelplay",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Player/gerenciador de músicas local para DJs, com playlists, favoritos e detecção futura de BPM/tonalidade",
   "main": "./out/main/index.js",
   "author": "",
