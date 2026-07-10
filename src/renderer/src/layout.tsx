@@ -288,7 +288,7 @@ function LayoutContent() {
               aria-label={isSidebarCollapsed ? 'Resetar aplicativo' : undefined}
               className={cn(
                 'flex items-center gap-2 rounded-sm px-3 py-2 text-xs text-pastel-400 transition-colors hover:bg-accent-pink/20 hover:text-pastel-700 disabled:opacity-60',
-                isSidebarCollapsed ? 'justify-center px-2' : 'w-[216px]',
+                isSidebarCollapsed ? 'justify-center px-2' : 'w-54',
               )}
             >
               <Trash size={12} />
