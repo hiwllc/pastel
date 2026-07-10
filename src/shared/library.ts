@@ -4,6 +4,9 @@ export type LibraryTrack = {
   title: string
   artist: string
   album: string | null
+  genre: string | null
+  likedAt: number | null
+  lastPlayedAt: number | null
   coverUrl: string | null
   coverMimeType: string | null
   duration: number | null
@@ -17,6 +20,8 @@ export type LibraryTrack = {
 export type LibraryListParams = {
   limit: number
   offset: number
+  search?: string
+  onlyLiked?: boolean
 }
 
 export type LibraryListResult = {
@@ -32,7 +37,18 @@ export type LibraryScanResult = {
   cancelled: boolean
 }
 
+export type LibraryScanProgress = {
+  directory: string
+  discovered: number
+  processed: number
+  currentPath: string
+}
+
 export type LibraryResetResult = {
   confirmed: boolean
   deleted: number
+}
+
+export type LibraryToggleLikedResult = {
+  likedAt: number | null
 }

@@ -77,7 +77,12 @@ describe('library scanner', () => {
     const persisted: Array<TrackUpsert> = []
     const repository: LibraryRepository = {
       list: vi.fn(() => ({ tracks: [], total: 0 })),
+      findById: vi.fn(() => undefined),
       upsert: (track) => persisted.push(track),
+      deleteById: vi.fn(() => 0),
+      toggleLiked: vi.fn(() => ({ likedAt: null })),
+      recordPlay: vi.fn(),
+      listRecentlyPlayed: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
     const scan = createLibraryScanner({
@@ -86,6 +91,7 @@ describe('library scanner', () => {
         common: {
           artist: 'Pastel Artist',
           album: 'Pastel Album',
+          genre: ['Trance', 'Progressive'],
           picture: [
             {
               data: new Uint8Array([1, 2, 3]),
@@ -111,10 +117,89 @@ describe('library scanner', () => {
       title: 'fallback-name',
       artist: 'Pastel Artist',
       album: 'Pastel Album',
+      genre: 'Trance; Progressive',
       coverMimeType: 'image/jpeg',
       duration: 123456,
       format: 'WAVE',
     })
     expect(persisted[0]?.coverData).toEqual(Buffer.from([1, 2, 3]))
+  })
+
+  it('isolates per-file failures within a batch instead of rejecting the whole batch', async () => {
+    const directory = await createTemporaryDirectory()
+    const goodPath = join(directory, 'good.mp3')
+    const badPath = join(directory, 'bad.mp3')
+    await Promise.all([
+      writeFile(goodPath, 'audio'),
+      writeFile(badPath, 'audio'),
+    ])
+    const persisted: Array<TrackUpsert> = []
+    const repository: LibraryRepository = {
+      list: vi.fn(() => ({ tracks: [], total: 0 })),
+      findById: vi.fn(() => undefined),
+      upsert: (track) => persisted.push(track),
+      deleteById: vi.fn(() => 0),
+      toggleLiked: vi.fn(() => ({ likedAt: null })),
+      recordPlay: vi.fn(),
+      listRecentlyPlayed: vi.fn(() => []),
+      deleteAll: vi.fn(() => 0),
+    }
+    const scan = createLibraryScanner({
+      repository,
+      readMetadata: vi.fn(async (path: string) => {
+        if (path === badPath) {
+          throw new Error('corrupt tag')
+        }
+
+        return { common: {}, format: {} }
+      }),
+    })
+
+    await expect(scan(directory)).resolves.toMatchObject({
+      discovered: 2,
+      indexed: 1,
+      failed: 1,
+    })
+    expect(persisted).toHaveLength(1)
+    expect(persisted[0]?.path).toBe(goodPath)
+  })
+
+  it('reports progress once per file across multiple batches', async () => {
+    const directory = await createTemporaryDirectory()
+    const paths = await Promise.all(
+      ['a.mp3', 'b.mp3', 'c.mp3'].map(async (name) => {
+        const path = join(directory, name)
+        await writeFile(path, 'audio')
+        return path
+      }),
+    )
+    const repository: LibraryRepository = {
+      list: vi.fn(() => ({ tracks: [], total: 0 })),
+      findById: vi.fn(() => undefined),
+      upsert: vi.fn(),
+      deleteById: vi.fn(() => 0),
+      toggleLiked: vi.fn(() => ({ likedAt: null })),
+      recordPlay: vi.fn(),
+      listRecentlyPlayed: vi.fn(() => []),
+      deleteAll: vi.fn(() => 0),
+    }
+    const scan = createLibraryScanner({
+      repository,
+      readMetadata: vi.fn(async () => ({ common: {}, format: {} })),
+      batchSize: 2,
+    })
+    const onProgress = vi.fn()
+
+    await scan(directory, onProgress)
+
+    expect(onProgress).toHaveBeenCalledTimes(3)
+    const processedValues = onProgress.mock.calls.map(
+      ([progress]) => progress.processed,
+    )
+    expect(new Set(processedValues)).toEqual(new Set([1, 2, 3]))
+    const reportedPaths = onProgress.mock.calls.map(
+      ([progress]) => progress.currentPath,
+    )
+    expect([...reportedPaths].sort()).toEqual([...paths].sort())
   })
 })

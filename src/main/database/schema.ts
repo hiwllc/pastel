@@ -6,6 +6,9 @@ export const tracks = sqliteTable('tracks', {
   title: text('title').notNull(),
   artist: text('artist').notNull(),
   album: text('album'),
+  genre: text('genre'),
+  likedAt: integer('liked_at'),
+  lastPlayedAt: integer('last_played_at'),
   coverData: blob('cover_data', { mode: 'buffer' }),
   coverMimeType: text('cover_mime_type'),
   duration: integer('duration'),
@@ -14,4 +17,23 @@ export const tracks = sqliteTable('tracks', {
   modifiedAt: integer('modified_at').notNull(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
+})
+
+export const playlists = sqliteTable('playlists', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
+export const playlistTracks = sqliteTable('playlist_tracks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  playlistId: integer('playlist_id')
+    .notNull()
+    .references(() => playlists.id, { onDelete: 'cascade' }),
+  trackId: integer('track_id')
+    .notNull()
+    .references(() => tracks.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  addedAt: integer('added_at').notNull(),
 })

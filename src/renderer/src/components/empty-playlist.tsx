@@ -3,9 +3,10 @@ import { FolderOpen } from 'phosphor-react'
 type Props = {
   isScanning: boolean
   onSelect: () => void
+  currentFile?: string | null
 }
 
-export function EmptyPlaylist({ isScanning, onSelect }: Props) {
+export function EmptyPlaylist({ isScanning, onSelect, currentFile }: Props) {
   return (
     <div className="flex flex-col items-center gap-5 w-full max-w-sm">
       <div className="size-24 block rounded-3xl bg-pastel-200/60" />
@@ -24,6 +25,15 @@ export function EmptyPlaylist({ isScanning, onSelect }: Props) {
         <FolderOpen size={16} className="group-hover:-translate-x-0.5" />
         {isScanning ? 'Indexando músicas...' : 'Selecionar pasta'}
       </button>
+
+      {isScanning && currentFile ? (
+        <p
+          className="w-full truncate text-center text-xs text-pastel-400"
+          title={currentFile}
+        >
+          {currentFile}
+        </p>
+      ) : null}
     </div>
   )
 }

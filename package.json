@@ -1,7 +1,7 @@
 {
   "name": "pastelplay",
-  "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "version": "0.1.0-beta",
+  "description": "Player/gerenciador de músicas local para DJs, com playlists, favoritos e detecção futura de BPM/tonalidade",
   "main": "./out/main/index.js",
   "author": "",
   "homepage": "",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
+    "@tanstack/react-virtual": "^3.14.5",
     "better-sqlite3": "^12.4.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.44.7",

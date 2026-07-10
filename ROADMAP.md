@@ -25,41 +25,41 @@ Critérios de aceite:
 ---
 
 ## 2. Player básico
-**Status:** 🔲 pendente
+**Status:** 🔄 em andamento
 
 Player de áudio funcional: play/pause/seek/volume, fila de reprodução, exibição de waveform.
 
 Critérios de aceite:
-- [ ] Play/pause/seek funcionando para os formatos suportados
-- [ ] Waveform renderizada na UI
-- [ ] Estado do player (faixa atual, posição) não trava a UI
-- [ ] Precisa estar no tray
+- [x] Play/pause/seek funcionando para os formatos suportados (MP3/WAV/FLAC direto; `.aiff`/`.aif` via transcodificação pra WAV ao servir)
+- [ ] Waveform renderizada na UI (adiado — desenho já feito, ver backlog do `CLAUDE.md`)
+- [x] Estado do player (faixa atual, posição) não trava a UI
+- [x] Precisa estar no tray
 
 ---
 
-## 3. Detecção de BPM e tonalidade (Camelot)
-**Status:** 🔲 pendente
-
-Analisar cada faixa com `essentia.js` pra extrair BPM e tonalidade, convertendo a tonalidade pra notação Camelot (ex: "8A"), e persistir esses valores junto da faixa no banco.
-
-Critérios de aceite:
-- [ ] Análise roda em worker/background, sem bloquear a UI
-- [ ] BPM e Camelot key ficam salvos por faixa no banco
-- [ ] UI exibe BPM e Camelot key na lista de faixas
-- [ ] Notação Camelot correta (não confundir com notação musical tradicional)
-
----
-
-## 4. Playlists
-**Status:** 🔲 pendente
+## 3. Playlists
+**Status:** ✅ feito
 
 CRUD de playlists: criar, renomear, excluir, adicionar/remover faixas, reordenar.
 
 Critérios de aceite:
-- [ ] Criar/renomear/excluir playlist
-- [ ] Adicionar/remover faixa de uma playlist
-- [ ] Reordenar faixas dentro da playlist
-- [ ] Dados persistidos no banco local
+- [x] Criar/renomear/excluir playlist
+- [x] Adicionar/remover faixa de uma playlist
+- [x] Reordenar faixas dentro da playlist
+- [x] Dados persistidos no banco local
+
+---
+
+## 4. Favoritar faixas (Curtidas)
+**Status:** ✅ feito
+
+Marcar/desmarcar uma faixa como favorita, com a página "Favoritas" mostrando as faixas curtidas de verdade em vez de dados mockados.
+
+Critérios de aceite:
+- [x] Faixa pode ser marcada/desmarcada como favorita (ícone de coração no `TrackCard`)
+- [x] Estado persistido no banco local, sobrevive a re-scan
+- [x] Página "Favoritas" lista as faixas curtidas de verdade, paginada
+- [x] Faixa removida da biblioteca também some das favoritas
 
 ---
 
@@ -80,7 +80,22 @@ Critérios de aceite:
 
 Exportar uma playlist (com faixas, BPM, key, hot cues) em XML compatível com o Rekordbox.
 
+> **Dependência**: os critérios de BPM/Camelot key abaixo dependem do item 7, que agora vem depois deste na ordem — essa parte do export fica bloqueada até lá. Dá pra exportar faixas/hot cues sem BPM/key antes disso, se fizer sentido priorizar.
+
 Critérios de aceite:
 - [ ] XML segue o schema oficial (`DJ_PLAYLISTS` → `COLLECTION` → `PLAYLISTS`)
 - [ ] Faixas, BPM, Camelot key e hot cues exportados corretamente
 - [ ] XML gerado abre sem erro no Rekordbox (ou validado contra um XML de referência real)
+
+---
+
+## 7. Detecção de BPM e tonalidade (Camelot)
+**Status:** 🔲 pendente
+
+Analisar cada faixa com `essentia.js` pra extrair BPM e tonalidade, convertendo a tonalidade pra notação Camelot (ex: "8A"), e persistir esses valores junto da faixa no banco.
+
+Critérios de aceite:
+- [ ] Análise roda em worker/background, sem bloquear a UI
+- [ ] BPM e Camelot key ficam salvos por faixa no banco
+- [ ] UI exibe BPM e Camelot key na lista de faixas
+- [ ] Notação Camelot correta (não confundir com notação musical tradicional)

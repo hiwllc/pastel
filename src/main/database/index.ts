@@ -13,6 +13,7 @@ export function initializeDatabase() {
 
   sqlite = new Database(join(app.getPath('userData'), 'pastelplay.sqlite'))
   sqlite.pragma('journal_mode = WAL')
+  sqlite.pragma('foreign_keys = ON')
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS tracks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,12 +32,49 @@ export function initializeDatabase() {
     )
   `)
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS playlists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS playlist_tracks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      playlist_id INTEGER NOT NULL,
+      track_id INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      added_at INTEGER NOT NULL,
+      FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+      FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+    )
+  `)
+
+  sqlite.exec(
+    'CREATE INDEX IF NOT EXISTS playlist_tracks_playlist_id ON playlist_tracks(playlist_id)',
+  )
+  sqlite.exec(
+    'CREATE INDEX IF NOT EXISTS playlist_tracks_track_id ON playlist_tracks(track_id)',
+  )
+
   const hasCoverData = sqlite
     .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
     .get('cover_data')
   const hasCoverMimeType = sqlite
     .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
     .get('cover_mime_type')
+  const hasGenre = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('genre')
+  const hasLikedAt = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('liked_at')
+  const hasLastPlayedAt = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('last_played_at')
 
   if (!hasCoverData) {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_data BLOB')
@@ -44,6 +82,18 @@ export function initializeDatabase() {
 
   if (!hasCoverMimeType) {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_mime_type TEXT')
+  }
+
+  if (!hasGenre) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN genre TEXT')
+  }
+
+  if (!hasLikedAt) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN liked_at INTEGER')
+  }
+
+  if (!hasLastPlayedAt) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN last_played_at INTEGER')
   }
 
   return drizzle(sqlite, { schema })

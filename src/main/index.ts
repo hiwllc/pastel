@@ -1,19 +1,64 @@
 import { join } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  type MenuItemConstructorOptions,
+  nativeImage,
+  protocol,
+  shell,
+  Tray,
+} from 'electron'
 import icon from '../../resources/icon.png?asset'
+import trayIconColor from '../../resources/trayIcon.png?asset'
+import trayIconTemplate from '../../resources/trayIconTemplate.png?asset'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
 import type { LibraryListParams } from '../shared/library'
+import {
+  MEDIA_PROTOCOL_SCHEME,
+  type PlayerTrayCommand,
+  type TrayPlayerState,
+} from '../shared/player'
 import { initializeDatabase } from './database'
 import { createIpcHandlers } from './ipc-handlers'
 import { createLibraryRepository } from './library-repository'
 import { createLibraryScanner } from './library-scanner'
+import { createMediaProtocolHandler } from './media-protocol'
+import { createPlaylistRepository } from './playlist-repository'
+import { buildTrayMenuTemplate } from './tray-menu'
+
+app.setName('Pastelplay')
+
+let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let isQuitting = false
+let trayPlayerState: TrayPlayerState = {
+  currentTrackTitle: null,
+  isPlaying: false,
+}
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_PROTOCOL_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+])
 
 function createWindow(): void {
-  const mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: 900,
     height: 670,
+    minWidth: 600,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -25,18 +70,27 @@ function createWindow(): void {
     },
   })
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+  mainWindow = window
+
+  window.on('ready-to-show', () => {
+    window.show()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  window.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault()
+      window.hide()
+    }
+  })
+
+  window.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
   registerRoute({
     id: 'main',
-    browserWindow: mainWindow,
+    browserWindow: window,
     htmlFile: join(__dirname, '../renderer/index.html'),
     ...(process.env.ELECTRON_RENDERER_URL
       ? { devServerUrl: process.env.ELECTRON_RENDERER_URL }
@@ -49,9 +103,16 @@ app.whenReady().then(() => {
 
   const database = initializeDatabase()
   const repository = createLibraryRepository(database)
+  const playlistRepository = createPlaylistRepository(database)
   const scanLibrary = createLibraryScanner({ repository })
+
+  protocol.handle(
+    MEDIA_PROTOCOL_SCHEME,
+    createMediaProtocolHandler({ repository }),
+  )
   const ipcHandlers = createIpcHandlers({
     repository,
+    playlistRepository,
     scanLibrary,
     confirmLibraryReset: async () => {
       const result = await dialog.showMessageBox({
@@ -88,13 +149,81 @@ app.whenReady().then(() => {
     (_event, params: LibraryListParams) => ipcHandlers.listLibrary(params),
   )
   ipcMain.handle(IPC_CHANNELS.libraryReset, ipcHandlers.resetLibrary)
-  ipcMain.handle(IPC_CHANNELS.libraryScan, ipcHandlers.scanLibrary)
+  ipcMain.handle(IPC_CHANNELS.libraryScan, (event) =>
+    ipcHandlers.scanLibrary((progress) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send(IPC_CHANNELS.libraryScanProgress, progress)
+      }
+    }),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryDeleteTrack, (_event, id: number) =>
+    ipcHandlers.deleteTrack(id),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryToggleLiked, (_event, id: number) =>
+    ipcHandlers.toggleLiked(id),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryRecordPlay, (_event, id: number) =>
+    ipcHandlers.recordPlay(id),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.libraryListRecentlyPlayed,
+    (_event, limit: number) => ipcHandlers.listRecentlyPlayed(limit),
+  )
+  ipcMain.handle(IPC_CHANNELS.playlistList, () => ipcHandlers.listPlaylists())
+  ipcMain.handle(IPC_CHANNELS.playlistCreate, (_event, name: string) =>
+    ipcHandlers.createPlaylist(name),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.playlistRename,
+    (_event, id: number, name: string) => ipcHandlers.renamePlaylist(id, name),
+  )
+  ipcMain.handle(IPC_CHANNELS.playlistDelete, (_event, id: number) =>
+    ipcHandlers.deletePlaylist(id),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.playlistAddTrack,
+    (_event, playlistId: number, trackId: number) =>
+      ipcHandlers.addTrackToPlaylist(playlistId, trackId),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.playlistRemoveTrack,
+    (_event, playlistId: number, trackId: number) =>
+      ipcHandlers.removeTrackFromPlaylist(playlistId, trackId),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.playlistReorderTracks,
+    (_event, playlistId: number, orderedTrackIds: Array<number>) =>
+      ipcHandlers.reorderPlaylistTracks(playlistId, orderedTrackIds),
+  )
+  ipcMain.handle(IPC_CHANNELS.playlistTracks, (_event, playlistId: number) =>
+    ipcHandlers.getPlaylistTracks(playlistId),
+  )
+
+  ipcMain.on(
+    IPC_CHANNELS.playerStateChanged,
+    (_event, state: TrayPlayerState) => {
+      trayPlayerState = state
+      updateTrayMenu()
+    },
+  )
 
   createWindow()
+  createTray()
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(buildApplicationMenuTemplate()),
+  )
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show()
+    } else {
+      createWindow()
+    }
   })
+})
+
+app.on('before-quit', () => {
+  isQuitting = true
 })
 
 app.on('window-all-closed', () => {
@@ -102,3 +231,107 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
+
+function sendPlayerCommand(command: PlayerTrayCommand): void {
+  mainWindow?.webContents.send(IPC_CHANNELS.playerCommand, command)
+}
+
+function buildApplicationMenuTemplate(): Array<MenuItemConstructorOptions> {
+  const isMac = process.platform === 'darwin'
+
+  return [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
+    {
+      label: 'Arquivo',
+      submenu: [isMac ? { role: 'close' } : { role: 'quit' }],
+    },
+    {
+      label: 'Editar',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'Visualizar',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Janela',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        ...(isMac
+          ? [
+              { type: 'separator' } satisfies MenuItemConstructorOptions,
+              { role: 'front' } satisfies MenuItemConstructorOptions,
+            ]
+          : [{ role: 'close' } satisfies MenuItemConstructorOptions]),
+      ],
+    },
+  ]
+}
+
+function createTray(): void {
+  const trayIconPath =
+    process.platform === 'darwin' ? trayIconTemplate : trayIconColor
+  const trayImage = nativeImage.createFromPath(trayIconPath)
+
+  tray = new Tray(trayImage)
+  tray.setToolTip('Pastelplay')
+  tray.on('click', () => {
+    mainWindow?.show()
+  })
+  updateTrayMenu()
+}
+
+function updateTrayMenu(): void {
+  if (!tray) {
+    return
+  }
+
+  const template = buildTrayMenuTemplate(trayPlayerState, {
+    onTogglePlay: () => sendPlayerCommand('togglePlay'),
+    onNext: () => sendPlayerCommand('skipNext'),
+    onPrevious: () => sendPlayerCommand('skipPrevious'),
+    onShowWindow: () => mainWindow?.show(),
+    onQuit: () => {
+      isQuitting = true
+      app.quit()
+    },
+  })
+
+  tray.setContextMenu(Menu.buildFromTemplate(template))
+}

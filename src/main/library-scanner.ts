@@ -1,16 +1,18 @@
 import { readdir, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { parseFile } from 'music-metadata'
-import type { LibraryScanResult } from '../shared/library'
+import type { LibraryScanProgress, LibraryScanResult } from '../shared/library'
 import type { LibraryRepository, TrackUpsert } from './library-repository'
 
 const SUPPORTED_EXTENSIONS = new Set(['.mp3', '.wav', '.flac', '.aif', '.aiff'])
+const DEFAULT_BATCH_SIZE = 20
 
 type MetadataReader = (path: string) => Promise<{
   common: {
     title?: string
     artist?: string
     album?: string
+    genre?: Array<string>
     picture?: Array<{
       data: Uint8Array
       format: string
@@ -25,6 +27,7 @@ type MetadataReader = (path: string) => Promise<{
 type ScannerDependencies = {
   repository: LibraryRepository
   readMetadata?: MetadataReader
+  batchSize?: number
 }
 
 export function isSupportedAudioFile(path: string): boolean {
@@ -58,42 +61,81 @@ export async function findAudioFiles(
   return files.flat()
 }
 
+function chunk<T>(items: Array<T>, size: number): Array<Array<T>> {
+  const chunks: Array<Array<T>> = []
+
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+
+  return chunks
+}
+
+type FileReadResult = { ok: true; track: TrackUpsert } | { ok: false }
+
 export function createLibraryScanner({
   repository,
   readMetadata = parseFile,
+  batchSize = DEFAULT_BATCH_SIZE,
 }: ScannerDependencies) {
-  return async (directory: string): Promise<LibraryScanResult> => {
+  return async (
+    directory: string,
+    onProgress?: (progress: LibraryScanProgress) => void,
+  ): Promise<LibraryScanResult> => {
     const files = await findAudioFiles(directory)
     let indexed = 0
     let failed = 0
+    let processed = 0
 
-    for (const path of files) {
-      try {
-        const [metadata, file] = await Promise.all([
-          readMetadata(path),
-          stat(path),
-        ])
-        const extension = extname(path).slice(1).toUpperCase()
-        const cover = metadata.common.picture?.[0]
-        const track: TrackUpsert = {
-          path,
-          title: metadata.common.title?.trim() || basename(path, extname(path)),
-          artist: metadata.common.artist?.trim() || 'Artista desconhecido',
-          album: metadata.common.album?.trim() || null,
-          coverData: cover ? Buffer.from(cover.data) : null,
-          coverMimeType: cover?.format || null,
-          duration: metadata.format.duration
-            ? Math.round(metadata.format.duration * 1000)
-            : null,
-          format: metadata.format.container?.toUpperCase() || extension,
-          fileSize: file.size,
-          modifiedAt: Math.round(file.mtimeMs),
+    for (const batch of chunk(files, batchSize)) {
+      const results = await Promise.all(
+        batch.map(async (path): Promise<FileReadResult> => {
+          try {
+            const [metadata, file] = await Promise.all([
+              readMetadata(path),
+              stat(path),
+            ])
+            const extension = extname(path).slice(1).toUpperCase()
+            const cover = metadata.common.picture?.[0]
+            const track: TrackUpsert = {
+              path,
+              title:
+                metadata.common.title?.trim() || basename(path, extname(path)),
+              artist: metadata.common.artist?.trim() || 'Artista desconhecido',
+              album: metadata.common.album?.trim() || null,
+              genre: metadata.common.genre?.join('; ') || null,
+              coverData: cover ? Buffer.from(cover.data) : null,
+              coverMimeType: cover?.format || null,
+              duration: metadata.format.duration
+                ? Math.round(metadata.format.duration * 1000)
+                : null,
+              format: metadata.format.container?.toUpperCase() || extension,
+              fileSize: file.size,
+              modifiedAt: Math.round(file.mtimeMs),
+            }
+
+            return { ok: true, track }
+          } catch {
+            return { ok: false }
+          } finally {
+            processed += 1
+            onProgress?.({
+              directory,
+              discovered: files.length,
+              processed,
+              currentPath: path,
+            })
+          }
+        }),
+      )
+
+      for (const result of results) {
+        if (result.ok) {
+          repository.upsert(result.track)
+          indexed += 1
+        } else {
+          failed += 1
         }
-
-        repository.upsert(track)
-        indexed += 1
-      } catch {
-        failed += 1
       }
     }
 

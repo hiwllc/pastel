@@ -1,4 +1,14 @@
-import { DotsThree, Play } from 'phosphor-react'
+import { DotsThree, Heart, Pause, Play } from 'phosphor-react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import { cn } from '../../../shared/utils'
+import { DropdownMenu, type DropdownMenuItem } from './dropdown-menu'
+import { Tooltip } from './tooltip'
 
 type TrackCardItem = {
   title: string
@@ -12,6 +22,12 @@ type TrackCardItem = {
 
 type Props = {
   track: TrackCardItem
+  onPlay?: () => void
+  isActive?: boolean
+  isPlaying?: boolean
+  isLiked?: boolean
+  onToggleLike?: () => void
+  menuItems?: Array<DropdownMenuItem>
 }
 
 function duration(ms: number) {
@@ -22,18 +38,62 @@ function duration(ms: number) {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
-export function TrackCard({ track }: Props) {
+export function TrackCard({
+  track,
+  onPlay,
+  isActive = false,
+  isPlaying = false,
+  isLiked = false,
+  onToggleLike,
+  menuItems = [],
+}: Props) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!onPlay) {
+      return
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onPlay()
+    }
+  }
+
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const [marqueeDistance, setMarqueeDistance] = useState(0)
+
+  useEffect(() => {
+    const el = titleRef.current
+
+    if (!el) {
+      return
+    }
+
+    setMarqueeDistance(Math.max(0, el.scrollWidth - el.clientWidth))
+  }, [])
+
   return (
+    // biome-ignore lint/a11y/useSemanticElements: can't be a <button> — it wraps the DotsThree <button>, and button-in-button is invalid HTML
     <div
-      className="flex group gap-3 items-center p-2 px-4 hover:bg-pastel-200/60 rounded-xl transition-colors"
-      key={track.url}
+      className={cn(
+        'flex group gap-3 items-center p-2 px-4 hover:bg-pastel-200/60 rounded-xl transition-colors',
+        { 'bg-pastel-200/60': isActive },
+      )}
+      role="button"
+      tabIndex={onPlay ? 0 : undefined}
+      onClick={onPlay}
+      onKeyDown={onPlay ? handleKeyDown : undefined}
     >
       <div className="relative w-4 h-3">
-        {/* @todo aqui vamos precisar consultar o status de playing */}
-        <Play
-          size={12}
-          className="text-pastel-400 absolute translate-x-1 -translate-y-3 opacity-0 group-hover:translate-y-0.5 group-hover:opacity-100 transition-all"
-        />
+        {isActive ? (
+          <span className="text-pastel-700">
+            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+          </span>
+        ) : (
+          <Play
+            size={12}
+            className="text-pastel-400 absolute translate-x-1 -translate-y-3 opacity-0 group-hover:translate-y-0.5 group-hover:opacity-100 transition-all"
+          />
+        )}
       </div>
 
       {track.coverUrl ? (
@@ -48,9 +108,23 @@ export function TrackCard({ track }: Props) {
         />
       )}
 
-      <div className="leading-tight">
-        <h3 className="text-sm font-medium text-pastel-800">{track.title}</h3>
-        <small className="text-xs font-medium text-pastel-400/60">
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="overflow-hidden">
+          <h3
+            ref={titleRef}
+            style={
+              { '--marquee-distance': `${marqueeDistance}px` } as CSSProperties
+            }
+            className={cn(
+              'whitespace-nowrap text-sm font-medium text-pastel-800 transition-transform duration-[2000ms] ease-linear',
+              marqueeDistance > 0 &&
+                'group-hover:-translate-x-[var(--marquee-distance)]',
+            )}
+          >
+            {track.title}
+          </h3>
+        </div>
+        <small className="block truncate text-xs font-medium text-pastel-400/60">
           {track.artist}
         </small>
       </div>
@@ -61,9 +135,35 @@ export function TrackCard({ track }: Props) {
         </span>
       ) : null}
 
-      <button type="button">
-        <DotsThree size={16} className="text-pastel-500" />
-      </button>
+      {onToggleLike ? (
+        <Tooltip label={isLiked ? 'Remover dos favoritos' : 'Favoritar'}>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleLike()
+            }}
+            aria-label={isLiked ? 'Remover dos favoritos' : 'Favoritar'}
+            className="text-pastel-400 hover:text-accent-pink-text"
+          >
+            <Heart
+              size={16}
+              weight={isLiked ? 'fill' : 'regular'}
+              className={isLiked ? 'text-accent-pink-text' : undefined}
+            />
+          </button>
+        </Tooltip>
+      ) : null}
+
+      {menuItems.length > 0 ? (
+        <Tooltip label="Mais opções">
+          <DropdownMenu
+            trigger={<DotsThree size={16} className="text-pastel-500" />}
+            items={menuItems}
+            ariaLabel="Mais opções"
+          />
+        </Tooltip>
+      ) : null}
 
       {/* <div className="w-full">
         <h3 className="text-wrap text-sm text-pastel-900 font-medium">{playlist.title}</h3>
