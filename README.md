@@ -20,7 +20,7 @@ Player/gerenciador de músicas **local** pra DJs, construído com Electron + Typ
 
 Builds pra macOS, Windows e Linux ficam disponíveis na [página de Releases](https://github.com/hiwllc/pastel/releases) deste repositório.
 
-> **Aviso**: as builds ainda não são assinadas digitalmente (sem certificado de desenvolvedor Apple/Windows). No macOS, o Gatekeeper provavelmente vai bloquear a abertura na primeira vez — clique com o botão direito no app e escolha "Abrir" (em vez de dar duplo clique) pra confirmar que confia nele. No Windows, o SmartScreen pode mostrar um aviso semelhante ("Mais informações" → "Executar assim mesmo").
+> **Aviso**: as builds ainda não são assinadas digitalmente (sem certificado de desenvolvedor Apple/Windows). No macOS isso costuma aparecer como **"'Pastelplay' está danificado e não pode ser aberto"** — não é um arquivo corrompido de verdade, é o Gatekeeper rejeitando um app sem assinatura válida; abra o Terminal e rode `xattr -cr /Applications/Pastelplay.app` (ajuste o caminho se instalou em outro lugar) pra remover a quarentena, depois abra normalmente. No Windows, o SmartScreen pode mostrar um aviso semelhante ("Mais informações" → "Executar assim mesmo").
 
 ## Desenvolvimento
 
