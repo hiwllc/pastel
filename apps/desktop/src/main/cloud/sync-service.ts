@@ -11,7 +11,7 @@ import type {
   CloudUploadStage,
 } from '../../shared/cloud'
 import { type CloudApiClient, CloudApiError } from './api-client'
-import type { CloudRepository } from './cloud-repository'
+import type { CloudRepository, PendingDeleteKind } from './cloud-repository'
 import type { Transcode } from './transcoder'
 
 type Dependencies = {
@@ -60,11 +60,12 @@ export type TrackSnapshot = {
 
 // Tarefas rápidas (só metadados), na frente das faixas: reordenar uma
 // playlist não pode esperar 50 uploads. Apagar também passa pela fila pra
-// nunca chegar à API antes de um envio da mesma playlist ainda em andamento.
+// nunca chegar à API antes de um envio da mesma playlist ainda em andamento,
+// e fica gravado em cloud_pending_deletes até a API confirmar (sobrevive a
+// ficar offline e a fechar o app)
 type MetaJob =
   | { kind: 'playlist'; playlistId: number }
-  | { kind: 'deletePlaylist'; cloudId: string }
-  | { kind: 'deleteTrack'; contentHash: string }
+  | { kind: 'delete'; target: PendingDeleteKind; remoteId: string }
 
 function describeError(error: unknown): string {
   if (error instanceof CloudApiError && error.status === 401) {
@@ -188,6 +189,9 @@ export function createCloudSyncService(deps: Dependencies) {
 
     emit(trackId, 'uploading', 'preparing')
     const hash = await ensureHash(track)
+    // Uma remoção antiga desta mesma faixa (que falhou offline) não pode
+    // rodar depois e apagar o que está sendo enviado agora
+    cancelDelete('track', hash)
 
     await client.putTrack(hash, {
       title: track.title,
@@ -229,7 +233,7 @@ export function createCloudSyncService(deps: Dependencies) {
 
     // Removida da nuvem (ou da biblioteca) durante o envio: desfaz
     if (deps.repository.countPins(trackId) === 0) {
-      await client.deleteTrack(hash).catch(() => {})
+      scheduleDelete('track', hash)
       emit(trackId, null)
       return
     }
@@ -290,14 +294,21 @@ export function createCloudSyncService(deps: Dependencies) {
       return
     }
 
-    // Remoções: best-effort (404 = já não estava lá). Sem tabela de
-    // pendências: se falhar (ex.: offline), o item fica na nuvem até a
-    // próxima remoção explícita. Raro e inofensivo, só ocupa espaço
-    const remove =
-      job.kind === 'deletePlaylist'
-        ? client.deletePlaylist(job.cloudId)
-        : client.deleteTrack(job.contentHash)
-    await remove.catch(() => {})
+    // Remoção: sai da tabela quando a API confirma (404 = já não estava lá).
+    // Qualquer outra falha (offline, servidor fora) fica gravada e é tentada
+    // de novo no próximo resume (abrir o app ou conectar)
+    try {
+      if (job.target === 'playlist') {
+        await client.deletePlaylist(job.remoteId)
+      } else {
+        await client.deleteTrack(job.remoteId)
+      }
+      deps.repository.removePendingDelete(job.target, job.remoteId)
+    } catch (error) {
+      if (isNotFound(error)) {
+        deps.repository.removePendingDelete(job.target, job.remoteId)
+      }
+    }
   }
 
   const hasWork = () => metaQueue.length > 0 || trackQueue.length > 0
@@ -374,9 +385,34 @@ export function createCloudSyncService(deps: Dependencies) {
     kick()
   }
 
-  const scheduleMeta = (job: MetaJob) => {
-    metaQueue.push(job)
+  const isQueuedDelete = (target: PendingDeleteKind, remoteId: string) =>
+    metaQueue.some(
+      (job) =>
+        job.kind === 'delete' &&
+        job.target === target &&
+        job.remoteId === remoteId,
+    )
+
+  // Grava antes de tentar: se o app fechar ou a rede cair, resume() refaz
+  const scheduleDelete = (target: PendingDeleteKind, remoteId: string) => {
+    deps.repository.addPendingDelete(target, remoteId, deps.now())
+    if (!isQueuedDelete(target, remoteId)) {
+      metaQueue.push({ kind: 'delete', target, remoteId })
+    }
     kick()
+  }
+
+  const cancelDelete = (target: PendingDeleteKind, remoteId: string) => {
+    deps.repository.removePendingDelete(target, remoteId)
+    const index = metaQueue.findIndex(
+      (job) =>
+        job.kind === 'delete' &&
+        job.target === target &&
+        job.remoteId === remoteId,
+    )
+    if (index !== -1) {
+      metaQueue.splice(index, 1)
+    }
   }
 
   const enqueueTrack = (trackId: number, reason = TRACK_PIN) => {
@@ -424,18 +460,10 @@ export function createCloudSyncService(deps: Dependencies) {
       return
     }
 
+    // Sai da interface na hora; a remoção na API vai pela fila gravada
     const track = deps.repository.getTrackForUpload(trackId)
-    const client = await deps.getClient()
-    if (track?.contentHash && client) {
-      try {
-        await client.deleteTrack(track.contentHash)
-      } catch (error) {
-        // 404 = já não estava lá; qualquer outro erro mantém o estado
-        if (!isNotFound(error)) {
-          emit(trackId, 'error', null, describeError(error))
-          return
-        }
-      }
+    if (track?.contentHash) {
+      scheduleDelete('track', track.contentHash)
     }
     emit(trackId, null)
   }
@@ -476,7 +504,7 @@ export function createCloudSyncService(deps: Dependencies) {
         error: null,
         progress: { total: 0, synced: 0, failed: 0 },
       })
-      scheduleMeta({ kind: 'deletePlaylist', cloudId: playlist.cloudId })
+      scheduleDelete('playlist', playlist.cloudId)
 
       for (const track of playlist.tracks) {
         await removeTrack(track.id, playlistPin(playlistId))
@@ -522,7 +550,7 @@ export function createCloudSyncService(deps: Dependencies) {
       playlistId: number,
       snapshot: PlaylistSnapshot,
     ) => {
-      scheduleMeta({ kind: 'deletePlaylist', cloudId: snapshot.cloudId })
+      scheduleDelete('playlist', snapshot.cloudId)
       for (const trackId of snapshot.trackIds) {
         await removeTrack(trackId, playlistPin(playlistId))
       }
@@ -546,7 +574,7 @@ export function createCloudSyncService(deps: Dependencies) {
         trackQueue.splice(queued, 1)
       } else if (snapshot.wasInCloud && snapshot.contentHash) {
         // Se estava enviando agora, processTrack desfaz sozinho (0 pins)
-        scheduleMeta({ kind: 'deleteTrack', contentHash: snapshot.contentHash })
+        scheduleDelete('track', snapshot.contentHash)
       }
       for (const playlistId of snapshot.playlistIds) {
         schedulePlaylist(playlistId)
@@ -555,6 +583,15 @@ export function createCloudSyncService(deps: Dependencies) {
 
     // Na abertura do app e ao conectar: retoma o que ficou pela metade
     resume: () => {
+      for (const pending of deps.repository.listPendingDeletes()) {
+        if (!isQueuedDelete(pending.kind, pending.remoteId)) {
+          metaQueue.push({
+            kind: 'delete',
+            target: pending.kind,
+            remoteId: pending.remoteId,
+          })
+        }
+      }
       for (const playlistId of deps.repository.listPendingPlaylistIds()) {
         schedulePlaylist(playlistId)
       }
@@ -585,10 +622,34 @@ export function createCloudSyncService(deps: Dependencies) {
     listPlaylistStatuses: (): Array<CloudPlaylistStatus> =>
       deps.repository.listSyncedPlaylistIds().map(buildPlaylistStatus),
 
+    // Desconectar: nada do estado local vale mais (outra conta, outra API)
     reset: () => {
       metaQueue.length = 0
       trackQueue.length = 0
       deps.repository.clearCloudState()
+    },
+
+    // "Resetar aplicativo": chamado ANTES de apagar a biblioteca local (lê os
+    // hashes e as playlists). Com removeFromCloud, agenda a remoção de tudo
+    // que este computador enviou; sem, a nuvem fica como está (o celular
+    // continua tocando, e reindexar a mesma pasta reconhece as faixas pelo
+    // hash). Remoções já pendentes continuam valendo nos dois casos
+    resetLibrary: ({ removeFromCloud }: { removeFromCloud: boolean }) => {
+      trackQueue.length = 0
+      const pendingDeletes = metaQueue.filter((job) => job.kind === 'delete')
+      metaQueue.length = 0
+      metaQueue.push(...pendingDeletes)
+
+      if (removeFromCloud) {
+        for (const cloudId of deps.repository.listPlaylistCloudIds()) {
+          scheduleDelete('playlist', cloudId)
+        }
+        for (const hash of deps.repository.listUploadedTrackHashes()) {
+          scheduleDelete('track', hash)
+        }
+      }
+
+      deps.repository.clearCloudState({ keepPendingDeletes: true })
     },
 
     // Pros testes: espera a fila esvaziar

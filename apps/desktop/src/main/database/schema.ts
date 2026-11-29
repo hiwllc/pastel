@@ -45,6 +45,19 @@ export const cloudPins = sqliteTable(
   (table) => [primaryKey({ columns: [table.trackId, table.reason] })],
 )
 
+// Remoções na nuvem ainda não confirmadas pela API (ex.: feitas offline).
+// Sai daqui só quando a API confirma; o resto é tentado de novo ao abrir o
+// app ou conectar. remote_id = hash da faixa ou UUID da playlist
+export const cloudPendingDeletes = sqliteTable(
+  'cloud_pending_deletes',
+  {
+    kind: text('kind').notNull(),
+    remoteId: text('remote_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.remoteId] })],
+)
+
 export const playlists = sqliteTable('playlists', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),

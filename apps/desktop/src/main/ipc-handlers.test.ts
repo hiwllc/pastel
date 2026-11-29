@@ -143,7 +143,10 @@ describe('IPC handlers', () => {
       repository,
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
-      confirmLibraryReset: vi.fn(async () => true),
+      confirmLibraryReset: vi.fn(async () => ({
+        confirmed: true,
+        removeFromCloud: false,
+      })),
       getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
@@ -164,7 +167,10 @@ describe('IPC handlers', () => {
       repository,
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
-      confirmLibraryReset: vi.fn(async () => false),
+      confirmLibraryReset: vi.fn(async () => ({
+        confirmed: false,
+        removeFromCloud: false,
+      })),
       getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
@@ -474,6 +480,10 @@ describe('IPC handlers: ganchos da nuvem', () => {
     vi.mocked(playlistRepository.remove).mockImplementation(() => {
       calls.push('remove')
     })
+    vi.mocked(repository.deleteAll).mockImplementation(() => {
+      calls.push('deleteAll')
+      return 3
+    })
     vi.mocked(repository.deleteById).mockImplementation(() => {
       calls.push('deleteById')
       return 1
@@ -499,12 +509,18 @@ describe('IPC handlers: ganchos da nuvem', () => {
         return trackSnapshot
       }),
       onTrackDeleted: vi.fn(),
+      resetLibrary: vi.fn(() => {
+        calls.push('cloudReset')
+      }),
     }
     const handlers = createIpcHandlers({
       repository,
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
-      confirmLibraryReset: vi.fn(),
+      confirmLibraryReset: vi.fn(async () => ({
+        confirmed: true,
+        removeFromCloud: true,
+      })),
       getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
       cloudHooks,
@@ -544,5 +560,16 @@ describe('IPC handlers: ganchos da nuvem', () => {
 
     expect(calls).toEqual(['snapshotTrack', 'deleteById'])
     expect(cloudHooks.onTrackDeleted).toHaveBeenCalledWith(trackSnapshot)
+  })
+
+  it('avisa a nuvem do reset ANTES de apagar a biblioteca, com a escolha da caixinha', async () => {
+    const { handlers, cloudHooks, calls } = setupWithCloud()
+
+    await handlers.resetLibrary()
+
+    expect(calls).toEqual(['cloudReset', 'deleteAll'])
+    expect(cloudHooks.resetLibrary).toHaveBeenCalledWith({
+      removeFromCloud: true,
+    })
   })
 })

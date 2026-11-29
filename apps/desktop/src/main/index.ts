@@ -212,6 +212,9 @@ app.whenReady().then(() => {
     scanLibrary,
     cloudHooks: cloudService,
     confirmLibraryReset: async () => {
+      // A caixinha só faz sentido conectado; desmarcada por padrão, porque o
+      // reset é local e o celular pode estar usando o que está na nuvem
+      const isConnected = (await cloudConfigStore.load()) !== null
       const result = await dialog.showMessageBox({
         type: 'warning',
         title: 'Resetar aplicativo',
@@ -222,9 +225,19 @@ app.whenReady().then(() => {
         cancelId: 0,
         defaultId: 0,
         noLink: true,
+        ...(isConnected
+          ? {
+              checkboxLabel:
+                'Também remover da nuvem o que este computador enviou',
+              checkboxChecked: false,
+            }
+          : {}),
       })
 
-      return result.response === 1
+      return {
+        confirmed: result.response === 1,
+        removeFromCloud: isConnected && result.checkboxChecked,
+      }
     },
     chooseLibraryDirectory: async () => {
       const result = await dialog.showOpenDialog({

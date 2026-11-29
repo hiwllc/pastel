@@ -126,6 +126,15 @@ export function initializeDatabase() {
     )
   `)
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS cloud_pending_deletes (
+      kind TEXT NOT NULL,
+      remote_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (kind, remote_id)
+    )
+  `)
+
   backfillGenreFromFolder(sqlite)
 
   return drizzle(sqlite, { schema })

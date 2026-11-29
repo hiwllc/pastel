@@ -13,6 +13,8 @@ const HASH = 'a'.repeat(64)
 const hashOf = (id: number) =>
   id === 1 ? HASH : id.toString(16).padStart(64, '0')
 
+const threeTracks = () => [makeTrack(1), makeTrack(2), makeTrack(3)]
+
 function makeTrack(
   id: number,
   overrides: Partial<TrackForUpload> = {},
@@ -53,6 +55,8 @@ function createMemoryRepository(
     { status: CloudSyncStatus | null; error: string | null }
   >()
   const pins = new Set<string>()
+  // "kind:remoteId", na ordem de inserção
+  const pendingDeletes = new Set<string>()
   const playlists = new Map<number, MemoryPlaylist>(
     Object.entries(playlistRows).map(([id, row]) => [
       Number(id),
@@ -180,9 +184,31 @@ function createMemoryRepository(
             playlist.cloudId !== null && playlist.trackIds.includes(trackId),
         )
         .map(([id]) => id),
-    clearCloudState: () => {
+    addPendingDelete: (kind, remoteId) => {
+      pendingDeletes.add(`${kind}:${remoteId}`)
+    },
+    removePendingDelete: (kind, remoteId) => {
+      pendingDeletes.delete(`${kind}:${remoteId}`)
+    },
+    listPendingDeletes: () =>
+      [...pendingDeletes].map((entry) => {
+        const [kind, ...rest] = entry.split(':')
+        return { kind: kind as 'track' | 'playlist', remoteId: rest.join(':') }
+      }),
+    listUploadedTrackHashes: () =>
+      [...tracks.values()]
+        .filter((track) => status.get(track.id)?.status && track.contentHash)
+        .map((track) => track.contentHash as string),
+    listPlaylistCloudIds: () =>
+      [...playlists.values()]
+        .filter((playlist) => playlist.cloudId !== null)
+        .map((playlist) => playlist.cloudId as string),
+    clearCloudState: ({ keepPendingDeletes = false } = {}) => {
       status.clear()
       pins.clear()
+      if (!keepPendingDeletes) {
+        pendingDeletes.clear()
+      }
       for (const playlist of playlists.values()) {
         playlist.cloudId = null
         playlist.status = null
@@ -191,7 +217,7 @@ function createMemoryRepository(
     },
   }
 
-  return { repository, tracks, status, pins, playlists }
+  return { repository, tracks, status, pins, playlists, pendingDeletes }
 }
 
 function createFakeClient() {
@@ -474,8 +500,6 @@ describe('cloud sync service: faixas', () => {
 })
 
 describe('cloud sync service: playlists', () => {
-  const threeTracks = () => [makeTrack(1), makeTrack(2), makeTrack(3)]
-
   it('syncs a playlist: manifest first with the hashes in order, then every track', async () => {
     const { service, client, playlists, pins, status } = setup(threeTracks(), {
       playlists: { 7: { name: 'Trance', trackIds: [3, 1, 2] } },
@@ -742,5 +766,171 @@ describe('cloud sync service: playlists', () => {
 
   it('reuses the playlist pin helper format', () => {
     expect(playlistPin(7)).toBe('playlist:7')
+  })
+})
+
+describe('cloud sync service: remoções pendentes e reset', () => {
+  // Mesmo estado gravado (repositório), novo processo: como reabrir o app
+  function reopen(memory: ReturnType<typeof createMemoryRepository>) {
+    const client = createFakeClient()
+    const service = createCloudSyncService({
+      repository: memory.repository,
+      getClient: async () => client as unknown as CloudApiClient,
+      hashFile: async (path: string) => hashOf(Number(path.replace(/\D/g, ''))),
+      transcode: async () => {},
+      tempDir: '/tmp/cloud',
+      readFile: async () => new Uint8Array([1]),
+      removeFile: async () => {},
+      notify: () => {},
+      notifyPlaylist: () => {},
+      randomUUID: () => 'uuid-2',
+      now: () => 2000,
+    })
+    return { client, service }
+  }
+
+  it('uma remoção que falha offline fica gravada e é refeita ao reabrir', async () => {
+    const first = setup([makeTrack(1)])
+    first.service.enqueueTrack(1)
+    await first.service.whenIdle()
+    first.client.deleteTrack.mockRejectedValueOnce(
+      new CloudApiError(0, 'network', 'offline'),
+    )
+
+    await first.service.removeTrack(1)
+    await first.service.whenIdle()
+
+    // Some da interface na hora, mas a remoção continua pendente
+    expect(first.status.get(1)?.status).toBeNull()
+    expect([...first.pendingDeletes]).toEqual([`track:${HASH}`])
+
+    const { client, service } = reopen(first)
+    await service.resume()
+
+    expect(client.deleteTrack).toHaveBeenCalledWith(HASH)
+    expect(first.pendingDeletes.size).toBe(0)
+  })
+
+  it('404 na remoção conta como confirmada', async () => {
+    const { service, client, pendingDeletes } = setup([makeTrack(1)])
+    service.enqueueTrack(1)
+    await service.whenIdle()
+    client.deleteTrack.mockRejectedValueOnce(
+      new CloudApiError(404, 'not_found', 'gone'),
+    )
+
+    await service.removeTrack(1)
+    await service.whenIdle()
+
+    expect(pendingDeletes.size).toBe(0)
+  })
+
+  it('reenviar a faixa cancela uma remoção antiga pendente dela', async () => {
+    const memory = setup([makeTrack(1)])
+    memory.service.enqueueTrack(1)
+    await memory.service.whenIdle()
+    memory.client.deleteTrack.mockRejectedValueOnce(
+      new CloudApiError(0, 'network', 'offline'),
+    )
+    await memory.service.removeTrack(1)
+    await memory.service.whenIdle()
+
+    // Mudou de ideia e mandou de novo antes de reabrir o app
+    memory.service.enqueueTrack(1)
+    await memory.service.whenIdle()
+    expect(memory.status.get(1)?.status).toBe('synced')
+    expect(memory.pendingDeletes.size).toBe(0)
+
+    const { client, service } = reopen(memory)
+    await service.resume()
+    expect(client.deleteTrack).not.toHaveBeenCalled()
+  })
+
+  it('a remoção de playlist também fica gravada até a API confirmar', async () => {
+    const memory = setup([makeTrack(1)], {
+      playlists: { 7: { trackIds: [1] } },
+    })
+    memory.service.syncPlaylist(7)
+    await memory.service.whenIdle()
+    memory.client.deletePlaylist.mockRejectedValueOnce(
+      new CloudApiError(503, 'internal', 'fora'),
+    )
+
+    await memory.service.unsyncPlaylist(7)
+    await memory.service.whenIdle()
+    expect(memory.pendingDeletes.has('playlist:uuid-1')).toBe(true)
+
+    const { client, service } = reopen(memory)
+    await service.resume()
+    expect(client.deletePlaylist).toHaveBeenCalledWith('uuid-1')
+    expect(memory.pendingDeletes.size).toBe(0)
+  })
+
+  it('reset sem a caixinha limpa só o local e não mexe na nuvem', async () => {
+    const memory = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+    memory.service.syncPlaylist(7)
+    await memory.service.whenIdle()
+
+    memory.service.resetLibrary({ removeFromCloud: false })
+    await memory.service.whenIdle()
+
+    expect(memory.client.deleteTrack).not.toHaveBeenCalled()
+    expect(memory.client.deletePlaylist).not.toHaveBeenCalled()
+    expect(memory.status.size).toBe(0)
+    expect(memory.playlists.get(7)?.cloudId).toBeNull()
+  })
+
+  it('reset com a caixinha remove da nuvem tudo que este computador enviou', async () => {
+    const memory = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+    memory.service.syncPlaylist(7)
+    memory.service.enqueueTrack(3)
+    await memory.service.whenIdle()
+
+    memory.service.resetLibrary({ removeFromCloud: true })
+    await memory.service.whenIdle()
+
+    expect(memory.client.deletePlaylist).toHaveBeenCalledWith('uuid-1')
+    expect(
+      memory.client.deleteTrack.mock.calls.map(([hash]) => hash).sort(),
+    ).toEqual([hashOf(1), hashOf(2), hashOf(3)].sort())
+    expect(memory.pendingDeletes.size).toBe(0)
+  })
+
+  it('reset com a caixinha offline: as remoções sobrevivem e rodam ao reabrir', async () => {
+    const memory = setup([makeTrack(1)])
+    memory.service.enqueueTrack(1)
+    await memory.service.whenIdle()
+    memory.client.deleteTrack.mockRejectedValue(
+      new CloudApiError(0, 'network', 'offline'),
+    )
+
+    memory.service.resetLibrary({ removeFromCloud: true })
+    await memory.service.whenIdle()
+    // Simula o delete local da biblioteca depois do reset
+    memory.tracks.clear()
+    expect([...memory.pendingDeletes]).toEqual([`track:${HASH}`])
+
+    const { client, service } = reopen(memory)
+    await service.resume()
+    expect(client.deleteTrack).toHaveBeenCalledWith(HASH)
+  })
+
+  it('desconectar descarta as remoções pendentes (eram da conta anterior)', async () => {
+    const memory = setup([makeTrack(1)])
+    memory.service.enqueueTrack(1)
+    await memory.service.whenIdle()
+    memory.client.deleteTrack.mockRejectedValueOnce(
+      new CloudApiError(0, 'network', 'offline'),
+    )
+    await memory.service.removeTrack(1)
+    await memory.service.whenIdle()
+
+    memory.service.reset()
+
+    expect(memory.pendingDeletes.size).toBe(0)
   })
 })

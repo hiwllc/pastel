@@ -2,11 +2,14 @@ import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { CloudPlaylistProgress, CloudSyncStatus } from '../../shared/cloud'
 import type { AppDatabase } from '../database'
 import {
+  cloudPendingDeletes,
   cloudPins,
   playlists,
   playlistTracks,
   tracks,
 } from '../database/schema'
+
+export type PendingDeleteKind = 'track' | 'playlist'
 
 export type PlaylistForSync = {
   id: number
@@ -261,14 +264,76 @@ export function createCloudRepository(database: AppDatabase) {
         .all()
         .map((row) => row.id),
 
-    // Ao desconectar: o estado local passa a não valer (outra conta, outra API)
-    clearCloudState: () => {
+    // ---------- remoções pendentes ----------
+    addPendingDelete: (
+      kind: PendingDeleteKind,
+      remoteId: string,
+      now: number,
+    ) => {
+      database
+        .insert(cloudPendingDeletes)
+        .values({ kind, remoteId, createdAt: now })
+        .onConflictDoNothing()
+        .run()
+    },
+    removePendingDelete: (kind: PendingDeleteKind, remoteId: string) => {
+      database
+        .delete(cloudPendingDeletes)
+        .where(
+          and(
+            eq(cloudPendingDeletes.kind, kind),
+            eq(cloudPendingDeletes.remoteId, remoteId),
+          ),
+        )
+        .run()
+    },
+    listPendingDeletes: (): Array<{
+      kind: PendingDeleteKind
+      remoteId: string
+    }> =>
+      database
+        .select({
+          kind: cloudPendingDeletes.kind,
+          remoteId: cloudPendingDeletes.remoteId,
+        })
+        .from(cloudPendingDeletes)
+        .orderBy(asc(cloudPendingDeletes.createdAt))
+        .all() as Array<{ kind: PendingDeleteKind; remoteId: string }>,
+
+    // Pro reset com "remover da nuvem": tudo que este computador mandou
+    listUploadedTrackHashes: (): Array<string> =>
+      database
+        .select({ hash: tracks.contentHash })
+        .from(tracks)
+        .where(
+          and(isNotNull(tracks.cloudStatus), isNotNull(tracks.contentHash)),
+        )
+        .all()
+        .map((row) => row.hash as string),
+    listPlaylistCloudIds: (): Array<string> =>
+      database
+        .select({ cloudId: playlists.cloudId })
+        .from(playlists)
+        .where(isNotNull(playlists.cloudId))
+        .all()
+        .map((row) => row.cloudId as string),
+
+    // Ao desconectar (outra conta, outra API): nada do estado local vale mais,
+    // nem as remoções pendentes. No reset, as remoções ficam (keepPendingDeletes)
+    clearCloudState: ({
+      keepPendingDeletes = false,
+    }: {
+      keepPendingDeletes?: boolean
+    } = {}) => {
       database.update(tracks).set({ cloudStatus: null, cloudError: null }).run()
       database
         .update(playlists)
         .set({ cloudId: null, cloudStatus: null, cloudError: null })
         .run()
       database.delete(cloudPins).run()
+      if (!keepPendingDeletes) {
+        database.delete(cloudPendingDeletes).run()
+      }
     },
   }
 }

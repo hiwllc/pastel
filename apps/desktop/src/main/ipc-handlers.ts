@@ -22,14 +22,21 @@ type CloudHooks = Pick<
   | 'onPlaylistDeleted'
   | 'snapshotTrack'
   | 'onTrackDeleted'
+  | 'resetLibrary'
 >
+
+export type LibraryResetConfirmation = {
+  confirmed: boolean
+  // Caixinha do diálogo (só aparece conectado à nuvem)
+  removeFromCloud: boolean
+}
 
 type IpcHandlerDependencies = {
   cloudHooks?: CloudHooks
   repository: LibraryRepository
   playlistRepository: PlaylistRepository
   chooseLibraryDirectory: () => Promise<string | null>
-  confirmLibraryReset: () => Promise<boolean>
+  confirmLibraryReset: () => Promise<LibraryResetConfirmation>
   getUserName: () => string
   random?: () => number
   now?: () => number
@@ -57,12 +64,14 @@ export function createIpcHandlers({
     getTrack: (id: number): LibraryTrack | null =>
       repository.findTrackById(id) ?? null,
     resetLibrary: async (): Promise<LibraryResetResult> => {
-      const confirmed = await confirmLibraryReset()
+      const { confirmed, removeFromCloud } = await confirmLibraryReset()
 
       if (!confirmed) {
         return { confirmed: false, deleted: 0 }
       }
 
+      // Antes de apagar: a nuvem precisa ler os hashes e as playlists
+      cloudHooks?.resetLibrary({ removeFromCloud })
       const deleted = repository.deleteAll()
       playlistRepository.deleteAll()
 
