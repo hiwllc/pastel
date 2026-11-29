@@ -7,8 +7,9 @@
     {
       "binding": "DB",
       "database_name": "pastel",
-      // Trocar pelo id que o `wrangler d1 create pastel` devolver
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Id do banco criado com `wrangler d1 create pastel` (não é segredo:
+      // sem as credenciais da conta Cloudflare ele não dá acesso a nada)
+      "database_id": "82c341f5-205d-407c-a72e-bb9153ee920f",
       "migrations_dir": "migrations"
     }
   ],
