@@ -22,6 +22,17 @@ if [ -z "$FILE" ]; then
   afconvert -f m4af -d aac -b 192000 /System/Library/Sounds/Ping.aiff "$FILE"
 fi
 
+# A API só aceita áudio comprimido (o que o desktop vai enviar na fase 2)
+case "$(echo "${FILE##*.}" | tr '[:upper:]' '[:lower:]')" in
+  m4a|aac) CONTENT_TYPE=audio/mp4 ;;
+  mp3) CONTENT_TYPE=audio/mpeg ;;
+  *)
+    echo "Arquivo precisa ser .m4a, .aac ou .mp3 (recebido: $(basename "$FILE"))."
+    echo "Converta antes: afconvert -f m4af -d aac -b 192000 \"$FILE\" /tmp/faixa.m4a"
+    exit 1
+    ;;
+esac
+
 json() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s)$1;console.log(typeof v==='object'?JSON.stringify(v):v)})"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31m✗\033[0m %s\n' "$1"; exit 1; }
@@ -50,12 +61,12 @@ curl -s -f -o /dev/null -X PUT "$API_URL/v1/tracks/$HASH" -H "$AUTH" -H 'content
   -d '{"title":"Smoke test","artist":"Pastel"}' && ok "faixa registrada" || fail "PUT /v1/tracks falhou"
 
 UPLOAD=$(curl -s -X POST "$API_URL/v1/tracks/$HASH/uploads" -H "$AUTH" -H 'content-type: application/json' \
-  -d "{\"kind\":\"audio\",\"contentType\":\"audio/mp4\",\"sizeBytes\":$SIZE}")
+  -d "{\"kind\":\"audio\",\"contentType\":\"$CONTENT_TYPE\",\"sizeBytes\":$SIZE}")
 UPLOAD_URL=$(echo "$UPLOAD" | json '.url' 2>/dev/null) || fail "pedido de URL de upload falhou: $UPLOAD"
 KEY=$(echo "$UPLOAD" | json '.key')
 case "$UPLOAD_URL" in *r2.cloudflarestorage.com*) ok "URL de upload assinada pro R2";; *) fail "URL de upload não aponta pro R2: $UPLOAD_URL";; esac
 
-STATUS=$(curl -s -o /tmp/pastel-smoke-put.txt -w '%{http_code}' -X PUT "$UPLOAD_URL" -H 'content-type: audio/mp4' --data-binary @"$FILE")
+STATUS=$(curl -s -o /tmp/pastel-smoke-put.txt -w '%{http_code}' -X PUT "$UPLOAD_URL" -H "content-type: $CONTENT_TYPE" --data-binary @"$FILE")
 [ "$STATUS" = 200 ] && ok "upload direto no R2 (HTTP 200)" || fail "upload no R2 devolveu HTTP $STATUS: $(cat /tmp/pastel-smoke-put.txt)"
 
 WRONG=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "$UPLOAD_URL" -H 'content-type: image/png' --data-binary @"$FILE")
