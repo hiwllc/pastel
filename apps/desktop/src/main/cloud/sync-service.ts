@@ -30,7 +30,23 @@ type Dependencies = {
 }
 
 export const TRACK_PIN = 'track'
-export const playlistPin = (playlistId: number) => `playlist:${playlistId}`
+const PLAYLIST_PIN_PREFIX = 'playlist:'
+export const playlistPin = (playlistId: number) =>
+  `${PLAYLIST_PIN_PREFIX}${playlistId}`
+
+// Motivos (pins) de uma faixa no formato que o renderer mostra
+export function describePins(reasons: Array<string>): {
+  manual: boolean
+  playlistIds: Array<number>
+} {
+  return {
+    manual: reasons.includes(TRACK_PIN),
+    playlistIds: reasons
+      .filter((reason) => reason.startsWith(PLAYLIST_PIN_PREFIX))
+      .map((reason) => Number(reason.slice(PLAYLIST_PIN_PREFIX.length)))
+      .sort((a, b) => a - b),
+  }
+}
 
 // Capturado ANTES de apagar a playlist/faixa localmente (o cascade apaga as
 // linhas que a limpeza da nuvem precisa ler)
@@ -87,6 +103,9 @@ export function createCloudSyncService(deps: Dependencies) {
     deps.notifyPlaylist(buildPlaylistStatus(playlistId))
   }
 
+  // Etapa da faixa sendo enviada agora (não persiste: só vale nesta sessão)
+  const stages = new Map<number, CloudUploadStage>()
+
   const emit = (
     trackId: number,
     status: CloudSyncStatus | null,
@@ -94,7 +113,18 @@ export function createCloudSyncService(deps: Dependencies) {
     error: string | null = null,
   ) => {
     deps.repository.setStatus(trackId, status, error)
-    deps.notify({ trackId, status, stage, error })
+    if (stage) {
+      stages.set(trackId, stage)
+    } else {
+      stages.delete(trackId)
+    }
+    deps.notify({
+      trackId,
+      status,
+      stage,
+      error,
+      ...describePins(deps.repository.listPinReasons(trackId)),
+    })
 
     // O progresso das playlists só muda quando a faixa troca de estado, não a
     // cada etapa do envio (preparando → comprimindo → enviando)
@@ -105,6 +135,18 @@ export function createCloudSyncService(deps: Dependencies) {
         deps.notifyPlaylist(buildPlaylistStatus(playlistId))
       }
     }
+  }
+
+  // Um motivo entrou ou saiu sem a faixa mudar de estado (ex.: já estava na
+  // nuvem e entrou numa playlist sincronizada): reenvia o status atual
+  const emitReasons = (trackId: number) => {
+    deps.notify({
+      trackId,
+      status: deps.repository.getStatus(trackId),
+      stage: stages.get(trackId) ?? null,
+      error: deps.repository.getError(trackId),
+      ...describePins(deps.repository.listPinReasons(trackId)),
+    })
   }
 
   const uploadObject = async (
@@ -347,6 +389,7 @@ export function createCloudSyncService(deps: Dependencies) {
       status === 'uploading' ||
       trackQueue.includes(trackId)
     ) {
+      emitReasons(trackId)
       return
     }
 
@@ -358,6 +401,7 @@ export function createCloudSyncService(deps: Dependencies) {
     deps.repository.removePin(trackId, reason)
 
     if (deps.repository.countPins(trackId) > 0) {
+      emitReasons(trackId)
       return
     }
 
@@ -523,8 +567,20 @@ export function createCloudSyncService(deps: Dependencies) {
       return drain()
     },
 
-    listStatuses: (): Array<CloudTrackStatus> =>
-      deps.repository.listStatuses().map((row) => ({ ...row, stage: null })),
+    listStatuses: (): Array<CloudTrackStatus> => {
+      const reasons = new Map<number, Array<string>>()
+      for (const pin of deps.repository.listAllPins()) {
+        reasons.set(pin.trackId, [
+          ...(reasons.get(pin.trackId) ?? []),
+          pin.reason,
+        ])
+      }
+      return deps.repository.listStatuses().map((row) => ({
+        ...row,
+        stage: stages.get(row.trackId) ?? null,
+        ...describePins(reasons.get(row.trackId) ?? []),
+      }))
+    },
 
     listPlaylistStatuses: (): Array<CloudPlaylistStatus> =>
       deps.repository.listSyncedPlaylistIds().map(buildPlaylistStatus),

@@ -98,6 +98,16 @@ function createMemoryRepository(
     removePin: (trackId, reason) => {
       pins.delete(`${trackId}:${reason}`)
     },
+    listPinReasons: (trackId) =>
+      [...pins]
+        .filter((pin) => pin.startsWith(`${trackId}:`))
+        .map((pin) => pin.slice(`${trackId}:`.length)),
+    listAllPins: () =>
+      [...pins].map((pin) => {
+        const [trackId, ...rest] = pin.split(':')
+        return { trackId: Number(trackId), reason: rest.join(':') }
+      }),
+    getError: (id) => status.get(id)?.error ?? null,
     countPins: (trackId) =>
       [...pins].filter((pin) => pin.startsWith(`${trackId}:`)).length,
     getPlaylistForSync: (id) => {
@@ -682,6 +692,50 @@ describe('cloud sync service: playlists', () => {
         status: 'synced',
         error: null,
         progress: { total: 2, synced: 2, failed: 0 },
+      },
+    ])
+  })
+
+  it('reports why each track is in the cloud, also when only a reason changes', async () => {
+    const { service, events } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1] } },
+    })
+
+    service.enqueueTrack(1)
+    await service.whenIdle()
+    expect(events.at(-1)).toMatchObject({
+      trackId: 1,
+      status: 'synced',
+      manual: true,
+      playlistIds: [],
+    })
+
+    // Já na nuvem: entrar na playlist não reenvia, mas o motivo novo aparece
+    service.syncPlaylist(7)
+    await service.whenIdle()
+    expect(events.at(-1)).toMatchObject({
+      trackId: 1,
+      status: 'synced',
+      manual: true,
+      playlistIds: [7],
+    })
+
+    // Tirar o envio manual: continua na nuvem pela playlist
+    await service.removeTrack(1)
+    expect(events.at(-1)).toMatchObject({
+      trackId: 1,
+      status: 'synced',
+      manual: false,
+      playlistIds: [7],
+    })
+    expect(service.listStatuses()).toEqual([
+      {
+        trackId: 1,
+        status: 'synced',
+        stage: null,
+        error: null,
+        manual: false,
+        playlistIds: [7],
       },
     ])
   })

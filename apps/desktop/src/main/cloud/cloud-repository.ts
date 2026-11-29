@@ -114,6 +114,24 @@ export function createCloudRepository(database: AppDatabase) {
         )
         .run()
     },
+    listPinReasons: (trackId: number): Array<string> =>
+      database
+        .select({ reason: cloudPins.reason })
+        .from(cloudPins)
+        .where(eq(cloudPins.trackId, trackId))
+        .all()
+        .map((row) => row.reason),
+    listAllPins: (): Array<{ trackId: number; reason: string }> =>
+      database
+        .select({ trackId: cloudPins.trackId, reason: cloudPins.reason })
+        .from(cloudPins)
+        .all(),
+    getError: (id: number): string | null =>
+      database
+        .select({ error: tracks.cloudError })
+        .from(tracks)
+        .where(eq(tracks.id, id))
+        .get()?.error ?? null,
     countPins: (trackId: number): number =>
       database
         .select({ total: count() })

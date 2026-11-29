@@ -1,6 +1,7 @@
 import { CloudArrowUp, CloudCheck, CloudSlash } from 'phosphor-react'
 import type { CloudTrackStatus } from '../../../shared/cloud'
 import { cn } from '../../../shared/utils'
+import { usePlaylists } from '../playlist-context'
 import { Tooltip } from './tooltip'
 
 const STAGE_LABEL = {
@@ -16,11 +17,13 @@ export function CloudStatusIcon({
 }: {
   status: CloudTrackStatus | null
 }) {
+  const { playlists } = usePlaylists()
+
   if (!status?.status) {
     return null
   }
 
-  const label =
+  const stateLabel =
     status.status === 'synced'
       ? 'Na nuvem'
       : status.status === 'error'
@@ -28,6 +31,24 @@ export function CloudStatusIcon({
         : status.status === 'queued'
           ? 'Na fila pra nuvem'
           : STAGE_LABEL[status.stage ?? 'uploading']
+
+  // Por que está na nuvem: ajuda a entender por que "Remover" pede pra tirar
+  // da playlist
+  const holders = playlists
+    .filter((playlist) => status.playlistIds.includes(playlist.id))
+    .map((playlist) => `“${playlist.name}”`)
+  const reasons = [
+    ...(status.manual ? ['envio manual'] : []),
+    ...(holders.length === 1
+      ? [`pela playlist ${holders[0]}`]
+      : holders.length > 1
+        ? [`pelas playlists ${holders.join(', ')}`]
+        : []),
+  ]
+  const label =
+    reasons.length > 0 && status.status !== 'error'
+      ? `${stateLabel} · ${reasons.join(' e ')}`
+      : stateLabel
 
   const Icon =
     status.status === 'synced'

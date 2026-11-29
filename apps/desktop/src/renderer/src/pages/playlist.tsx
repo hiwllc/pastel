@@ -38,7 +38,16 @@ export function PlaylistPage() {
   } = usePlaylists()
   const { currentTrack, isPlaying, play } = usePlayer()
   const { toggleLiked, subscribeLikedChange } = useLibrary()
-  const buildCloudItems = useCloudMenuItems()
+  const buildCloudItems = useCloudMenuItems({
+    // Tirar desta playlist pela nuvem também atualiza a lista aberta
+    onRemoveFromPlaylist: (targetPlaylistId, trackId) => {
+      if (targetPlaylistId === playlistId) {
+        void handleRemoveTrack(trackId)
+      } else {
+        void removeTrackFromPlaylist(targetPlaylistId, trackId)
+      }
+    },
+  })
   const {
     connection: cloudConnection,
     getStatus: getCloudStatus,

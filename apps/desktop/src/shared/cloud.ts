@@ -11,6 +11,10 @@ export type CloudTrackStatus = {
   status: CloudSyncStatus | null
   stage: CloudUploadStage | null
   error: string | null
+  // Por que a faixa está (ou vai) pra nuvem; ela só sai quando não sobra
+  // nenhum motivo. manual = "Enviar pra nuvem" no menu da faixa
+  manual: boolean
+  playlistIds: Array<number>
 }
 
 // Dados públicos da conexão; o token do dispositivo nunca sai do processo main
