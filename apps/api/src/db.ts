@@ -1,4 +1,9 @@
-import type { CloudTrack, Device, TrackMetadataInput } from '@pastel/shared'
+import type {
+  CloudPlaylist,
+  CloudTrack,
+  Device,
+  TrackMetadataInput,
+} from '@pastel/shared'
 
 // Único módulo que fala SQL. Toda query de dado de usuário filtra por user_id.
 
@@ -344,4 +349,192 @@ export async function softDeleteTrack(
     )
     .bind(now, now, userId, trackId)
     .run()
+}
+
+// ---------- playlists ----------
+
+type PlaylistRow = {
+  id: string
+  name: string
+  created_at: number
+  updated_at: number
+  deleted_at: number | null
+}
+
+// D1 aceita até 100 parâmetros por query: 5 por linha → 20 linhas por INSERT
+const PLAYLIST_TRACKS_PER_INSERT = 20
+
+// A posição é o índice com zeros à esquerda: o PUT substitui a lista inteira,
+// então não precisa do índice fracionário que o schema previa pra edições
+// concorrentes (o TEXT ordena igual)
+const toPosition = (index: number) => index.toString().padStart(6, '0')
+
+function toCloudPlaylist(
+  row: PlaylistRow,
+  trackIds: Array<string>,
+): CloudPlaylist {
+  return {
+    id: row.id,
+    name: row.name,
+    trackIds,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+  }
+}
+
+async function getPlaylistTrackIds(
+  db: D1Database,
+  userId: string,
+  playlistId: string,
+): Promise<Array<string>> {
+  const { results } = await db
+    .prepare(
+      'SELECT track_id FROM playlist_tracks WHERE user_id = ? AND playlist_id = ? ORDER BY position ASC',
+    )
+    .bind(userId, playlistId)
+    .all<{ track_id: string }>()
+  return results.map((row) => row.track_id)
+}
+
+export async function getPlaylist(
+  db: D1Database,
+  userId: string,
+  playlistId: string,
+): Promise<CloudPlaylist | null> {
+  const row = await db
+    .prepare(
+      'SELECT id, name, created_at, updated_at, deleted_at FROM playlists WHERE user_id = ? AND id = ?',
+    )
+    .bind(userId, playlistId)
+    .first<PlaylistRow>()
+
+  if (!row) {
+    return null
+  }
+
+  return toCloudPlaylist(
+    row,
+    row.deleted_at === null
+      ? await getPlaylistTrackIds(db, userId, playlistId)
+      : [],
+  )
+}
+
+// Substitui nome e faixas numa transação só (batch do D1 é atômico): quem
+// sincroniza nunca vê a playlist pela metade. Recria se estava removida.
+export async function replacePlaylist(
+  db: D1Database,
+  params: {
+    userId: string
+    playlistId: string
+    name: string
+    trackIds: Array<string>
+    now: number
+  },
+): Promise<CloudPlaylist> {
+  const { userId, playlistId, name, trackIds, now } = params
+  const statements: Array<D1PreparedStatement> = [
+    db
+      .prepare(
+        `INSERT INTO playlists (user_id, id, name, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, NULL)
+         ON CONFLICT (user_id, id) DO UPDATE SET
+           name = excluded.name, updated_at = excluded.updated_at, deleted_at = NULL`,
+      )
+      .bind(userId, playlistId, name, now, now),
+    db
+      .prepare(
+        'DELETE FROM playlist_tracks WHERE user_id = ? AND playlist_id = ?',
+      )
+      .bind(userId, playlistId),
+  ]
+
+  for (
+    let start = 0;
+    start < trackIds.length;
+    start += PLAYLIST_TRACKS_PER_INSERT
+  ) {
+    const chunk = trackIds.slice(start, start + PLAYLIST_TRACKS_PER_INSERT)
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO playlist_tracks (user_id, playlist_id, track_id, position, updated_at) VALUES ${chunk
+            .map(() => '(?, ?, ?, ?, ?)')
+            .join(', ')}`,
+        )
+        .bind(
+          ...chunk.flatMap((trackId, offset) => [
+            userId,
+            playlistId,
+            trackId,
+            toPosition(start + offset),
+            now,
+          ]),
+        ),
+    )
+  }
+
+  await db.batch(statements)
+
+  return (await getPlaylist(db, userId, playlistId)) as CloudPlaylist
+}
+
+// Mesmo contrato de listTracks: com `updatedSince`, inclui as removidas
+export async function listPlaylists(
+  db: D1Database,
+  userId: string,
+  updatedSince: number | null,
+): Promise<Array<CloudPlaylist>> {
+  const filter =
+    updatedSince === null ? 'p.deleted_at IS NULL' : 'p.updated_at > ?'
+  const binds = updatedSince === null ? [userId] : [userId, updatedSince]
+
+  const [{ results: rows }, { results: tracks }] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, name, created_at, updated_at, deleted_at FROM playlists p
+         WHERE p.user_id = ? AND ${filter} ORDER BY p.name ASC`,
+      )
+      .bind(...binds)
+      .all<PlaylistRow>(),
+    db
+      .prepare(
+        `SELECT pt.playlist_id, pt.track_id FROM playlist_tracks pt
+         JOIN playlists p ON p.user_id = pt.user_id AND p.id = pt.playlist_id
+         WHERE p.user_id = ? AND ${filter}
+         ORDER BY pt.playlist_id, pt.position ASC`,
+      )
+      .bind(...binds)
+      .all<{ playlist_id: string; track_id: string }>(),
+  ])
+
+  const byPlaylist = new Map<string, Array<string>>()
+  for (const row of tracks) {
+    const list = byPlaylist.get(row.playlist_id) ?? []
+    list.push(row.track_id)
+    byPlaylist.set(row.playlist_id, list)
+  }
+
+  return rows.map((row) => toCloudPlaylist(row, byPlaylist.get(row.id) ?? []))
+}
+
+export async function softDeletePlaylist(
+  db: D1Database,
+  userId: string,
+  playlistId: string,
+  now: number,
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare(
+        'UPDATE playlists SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?',
+      )
+      .bind(now, now, userId, playlistId),
+    db
+      .prepare(
+        'DELETE FROM playlist_tracks WHERE user_id = ? AND playlist_id = ?',
+      )
+      .bind(userId, playlistId),
+  ])
 }

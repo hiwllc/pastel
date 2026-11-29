@@ -54,5 +54,9 @@ Todas as rotas `/v1/*` exigem `Authorization: Bearer <token do dispositivo>`, me
 | URL pra tocar (6 h) / capa (24 h) | `GET /v1/tracks/:id/stream`, `GET /v1/tracks/:id/cover` |
 | Listar / sincronizar | `GET /v1/tracks`, `GET /v1/tracks?updatedSince=<serverTime anterior>` |
 | Remover (apaga os arquivos do R2) | `DELETE /v1/tracks/:id` |
+| Criar ou substituir a playlist inteira (id = UUID do cliente) | `PUT /v1/playlists/:id` `{ name, trackIds }` |
+| Ler uma playlist | `GET /v1/playlists/:id` |
+| Listar / sincronizar | `GET /v1/playlists`, `GET /v1/playlists?updatedSince=<serverTime anterior>` |
+| Remover (as faixas continuam) | `DELETE /v1/playlists/:id` |
 
 Os tipos de entrada e saída estão em [`packages/shared`](../../packages/shared/src/api.ts).

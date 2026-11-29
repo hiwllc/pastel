@@ -1,7 +1,9 @@
 import type {
+  CloudPlaylist,
   CloudTrack,
   DeviceTokenResponse,
   PairingCodeResponse,
+  PlaylistListResponse,
   SignedUrl,
   TrackListResponse,
 } from '@pastel/shared'
@@ -545,5 +547,189 @@ describe('storage local (wrangler dev)', () => {
 
     const remote = setup()
     expect((await remote.call('/dev-storage/qualquer')).status).toBe(404)
+  })
+})
+
+describe('playlists', () => {
+  const PLAYLIST = '5f1c2b0e-8a4d-4c1e-9b7a-2d3e4f5a6b7c'
+  const TRACK_C = 'c'.repeat(64)
+
+  const putPlaylist = (
+    call: ReturnType<typeof setup>['call'],
+    token: string,
+    body: object,
+    id = PLAYLIST,
+  ) =>
+    call(`/v1/playlists/${id}`, {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(body),
+    })
+
+  it('cria e substitui a playlist inteira, mantendo a ordem', async () => {
+    const { call, bootstrap, advance } = setup()
+    const { token } = await bootstrap()
+
+    const created = await putPlaylist(call, token, {
+      name: 'Trance',
+      trackIds: [TRACK_B, TRACK_A],
+    })
+    expect(created.status).toBe(200)
+    const first = (await created.json()) as CloudPlaylist
+    expect(first).toMatchObject({
+      id: PLAYLIST,
+      name: 'Trance',
+      trackIds: [TRACK_B, TRACK_A],
+      deletedAt: null,
+    })
+
+    advance(1000)
+    const replaced = (await (
+      await putPlaylist(call, token, {
+        name: 'Trance 2026',
+        trackIds: [TRACK_A, TRACK_C],
+      })
+    ).json()) as CloudPlaylist
+    expect(replaced.trackIds).toEqual([TRACK_A, TRACK_C])
+    expect(replaced.name).toBe('Trance 2026')
+    expect(replaced.createdAt).toBe(first.createdAt)
+    expect(replaced.updatedAt).toBe(first.updatedAt + 1000)
+
+    const fetched = await call(`/v1/playlists/${PLAYLIST}`, { token })
+    expect(((await fetched.json()) as CloudPlaylist).trackIds).toEqual([
+      TRACK_A,
+      TRACK_C,
+    ])
+  })
+
+  it('aceita playlist grande (vários INSERTs no mesmo batch)', async () => {
+    const { call, bootstrap } = setup()
+    const { token } = await bootstrap()
+    const trackIds = Array.from({ length: 45 }, (_, index) =>
+      index.toString(16).padStart(64, '0'),
+    )
+
+    const response = await putPlaylist(call, token, {
+      name: 'Grande',
+      trackIds,
+    })
+    expect(((await response.json()) as CloudPlaylist).trackIds).toEqual(
+      trackIds,
+    )
+  })
+
+  it('recusa id de faixa inválido, faixa repetida e id de playlist inválido', async () => {
+    const { call, bootstrap } = setup()
+    const { token } = await bootstrap()
+
+    const invalidTrack = await putPlaylist(call, token, {
+      name: 'X',
+      trackIds: ['nope'],
+    })
+    expect(invalidTrack.status).toBe(400)
+
+    const repeated = await putPlaylist(call, token, {
+      name: 'X',
+      trackIds: [TRACK_A, TRACK_A],
+    })
+    expect(repeated.status).toBe(400)
+
+    const badId = await putPlaylist(
+      call,
+      token,
+      { name: 'X', trackIds: [] },
+      'abc',
+    )
+    expect(badId.status).toBe(404)
+  })
+
+  it('lista as ativas e, com updatedSince, inclui as removidas', async () => {
+    const { call, bootstrap, advance } = setup()
+    const { token } = await bootstrap()
+    const OTHER = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+
+    await putPlaylist(call, token, { name: 'B', trackIds: [TRACK_A] })
+    await putPlaylist(call, token, { name: 'A', trackIds: [] }, OTHER)
+    const { serverTime } = (await (
+      await call('/v1/playlists', { token })
+    ).json()) as PlaylistListResponse
+
+    advance(1000)
+    const removed = await call(`/v1/playlists/${PLAYLIST}`, {
+      method: 'DELETE',
+      token,
+    })
+    expect(removed.status).toBe(204)
+
+    const active = (await (
+      await call('/v1/playlists', { token })
+    ).json()) as PlaylistListResponse
+    expect(active.playlists.map((playlist) => playlist.name)).toEqual(['A'])
+
+    const changes = (await (
+      await call(`/v1/playlists?updatedSince=${serverTime}`, { token })
+    ).json()) as PlaylistListResponse
+    expect(changes.playlists).toEqual([
+      expect.objectContaining({
+        id: PLAYLIST,
+        trackIds: [],
+        deletedAt: expect.any(Number),
+      }),
+    ])
+
+    expect((await call(`/v1/playlists/${PLAYLIST}`, { token })).status).toBe(
+      404,
+    )
+  })
+
+  it('PUT numa playlist removida a recria', async () => {
+    const { call, bootstrap } = setup()
+    const { token } = await bootstrap()
+    await putPlaylist(call, token, { name: 'Volta', trackIds: [TRACK_A] })
+    await call(`/v1/playlists/${PLAYLIST}`, { method: 'DELETE', token })
+
+    const revived = (await (
+      await putPlaylist(call, token, { name: 'Volta', trackIds: [TRACK_B] })
+    ).json()) as CloudPlaylist
+    expect(revived).toMatchObject({ deletedAt: null, trackIds: [TRACK_B] })
+  })
+
+  it('um usuário não lê, não apaga nem sobrescreve a playlist do outro', async () => {
+    const { call, bootstrap, sqlite } = setup()
+    const owner = await bootstrap()
+    await putPlaylist(call, owner.token, { name: 'Minha', trackIds: [TRACK_A] })
+
+    sqlite
+      .prepare('INSERT INTO users (id, created_at) VALUES (?, ?)')
+      .run('user-b', 2)
+    const { sha256Hex } = await import('../src/crypto')
+    sqlite
+      .prepare(
+        'INSERT INTO devices (user_id, id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run('user-b', 'device-b', 'Intruso', await sha256Hex('token-b'), 2)
+    const token = 'token-b'
+
+    expect((await call(`/v1/playlists/${PLAYLIST}`, { token })).status).toBe(
+      404,
+    )
+    expect(
+      (
+        (await (
+          await call('/v1/playlists', { token })
+        ).json()) as PlaylistListResponse
+      ).playlists,
+    ).toEqual([])
+    expect(
+      (await call(`/v1/playlists/${PLAYLIST}`, { method: 'DELETE', token }))
+        .status,
+    ).toBe(404)
+
+    // Mesmo UUID cria uma playlist SEPARADA do intruso; a do dono fica intacta
+    await putPlaylist(call, token, { name: 'Invasão', trackIds: [] })
+    const ownerView = (await (
+      await call(`/v1/playlists/${PLAYLIST}`, { token: owner.token })
+    ).json()) as CloudPlaylist
+    expect(ownerView).toMatchObject({ name: 'Minha', trackIds: [TRACK_A] })
   })
 })

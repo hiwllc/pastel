@@ -5,6 +5,7 @@ import type { AppEnv } from './env'
 import { ApiFailure, toErrorBody } from './errors'
 import { devStorageRoutes } from './routes/dev-storage'
 import { deviceRoutes, publicDeviceRoutes } from './routes/devices'
+import { playlistRoutes } from './routes/playlists'
 import { trackRoutes } from './routes/tracks'
 import { createLocalSigner, createR2Signer, type Signer } from './storage'
 
@@ -41,6 +42,7 @@ export function createApp({ now = Date.now }: AppOptions = {}) {
   authenticated.use('*', requireDevice(now))
   authenticated.route('/', deviceRoutes(now))
   authenticated.route('/', trackRoutes(now, getSigner))
+  authenticated.route('/', playlistRoutes(now))
   app.route('/v1', authenticated)
 
   // Só monta as rotas de storage local quando o modo pede

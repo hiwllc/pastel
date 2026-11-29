@@ -41,6 +41,33 @@ export type TrackListResponse = {
   serverTime: number
 }
 
+// UUID gerado no cliente (o desktop cria e guarda ao ligar a sincronização)
+export type PlaylistId = string
+
+export type CloudPlaylist = {
+  id: PlaylistId
+  name: string
+  // Na ordem da playlist. Pode citar faixas ainda sem áudio (envio em
+  // andamento): quem toca mostra só as que têm `hasAudio`
+  trackIds: Array<TrackId>
+  createdAt: number
+  updatedAt: number
+  deletedAt: number | null
+}
+
+// PUT substitui a playlist inteira (nome + faixas na ordem)
+export type PlaylistInput = {
+  name: string
+  trackIds: Array<TrackId>
+}
+
+export type PlaylistListResponse = {
+  playlists: Array<CloudPlaylist>
+  serverTime: number
+}
+
+export const MAX_PLAYLIST_TRACKS = 5000
+
 export type UploadKind = 'audio' | 'cover'
 
 export type UploadUrlRequest = {

@@ -37,7 +37,25 @@ export function createTestDatabase(): { db: D1Database; sqlite: DatabaseSync } {
     },
   })
 
-  const db = { prepare: (sql: string) => statement(sql, []) }
+  // batch do D1 é atômico: tudo ou nada
+  const batch = async (
+    statements: Array<{ run: () => Promise<unknown> }>,
+  ): Promise<Array<unknown>> => {
+    sqlite.exec('BEGIN')
+    try {
+      const results: Array<unknown> = []
+      for (const item of statements) {
+        results.push(await item.run())
+      }
+      sqlite.exec('COMMIT')
+      return results
+    } catch (error) {
+      sqlite.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  const db = { prepare: (sql: string) => statement(sql, []), batch }
   return { db: db as unknown as D1Database, sqlite }
 }
 
