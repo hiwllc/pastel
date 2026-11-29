@@ -4,6 +4,38 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.3](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.2...v0.1.0-beta.3) (2026-11-29)
+
+
+### Adicionado
+
+* app lembra a última faixa tocada ao reabrir ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* Biblioteca e Favoritas carregam mais faixas ao rolar ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* capa da faixa no tray e no "Tocando agora" do sistema ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* criar playlist nova direto do menu da faixa ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* detalhes dos arquivos que falharam na importação ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* filtro por gênero na Biblioteca ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* gênero usa o nome da pasta quando o arquivo não tem a tag ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* indicador animado da faixa tocando na lista e na sidebar ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* menu de opções da faixa no player ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* player mostra a playlist de origem e segue a ordem dela ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* recomendação automática quando a playlist ou a lista acaba ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* saudação com o nome do usuário na Home ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* teclas de mídia pulam de faixa ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+
+
+### Corrigido
+
+* curtidas sincronizadas entre o player e as listas ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* faixa tocando tem destaque diferente da faixa sob o mouse ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* resetar o aplicativo também apaga as playlists ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+* tooltips não aparecem mais ao passar o mouse rapidamente ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+
+
+### Desempenho
+
+* capas carregadas sob demanda em vez de embutidas na lista ([abb1619](https://github.com/hiwllc/pastel/commit/abb16192701f4496a1cd040bc860edbd84523fcf))
+
 ## [0.1.0-beta.2] e anteriores — histórico escrito à mão
 
 Inclui também mudanças feitas depois da 0.1.0-beta.2 e antes do release-please, que saem na próxima release.

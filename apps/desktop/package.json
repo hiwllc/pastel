@@ -1,6 +1,6 @@
 {
   "name": "pastelplay",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "description": "Player/gerenciador de músicas local, com playlists e favoritos",
   "main": "./out/main/index.js",
   "author": "",
