@@ -4,3 +4,14 @@ out
 .DS_Store
 .eslintcache
 *.log*
+.env
+
+# pastel-radio: banco e cache de áudio transcodificado (centenas de MB)
+apps/radio/data/
+
+# spikes: áudio convertido e a lista de faixas com a URL pública do bucket
+spikes/*/out/
+spikes/pwa-audio/tracks.json
+
+# configuração local do Claude Code (permissões da máquina)
+.claude/settings.local.json

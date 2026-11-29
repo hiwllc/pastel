@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pastel Radio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main>
+    <div class="card">
+      <div class="top-row">
+        <div class="live-indicator">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="liveLabel">pausado</span>
+        </div>
+        <div class="station-name">Pastel Radio</div>
+      </div>
+
+      <div class="cover-wrap">
+        <div class="cover" id="cover">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="24" cy="24" r="19" />
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none" />
+            <path d="M24 24 Q29 15 38 17.5" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="track-info">
+        <div class="title" id="npTitle">Selecione uma faixa</div>
+        <div class="artist" id="npArtist">&nbsp;</div>
+      </div>
+
+      <div class="progress-track">
+        <input type="range" id="seek" value="0" min="0" max="100" step="0.1" />
+      </div>
+      <div class="time-row">
+        <span id="curTime">0:00</span>
+        <span id="durTime">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button class="side-btn" id="prevBtn" title="Anterior">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-11-7z"/></svg>
+        </button>
+        <button class="play-btn" id="playBtn" title="Tocar/Pausar">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="side-btn" id="nextBtn" title="Próxima">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+        </button>
+      </div>
+
+      <div class="vote-row">
+        <button class="vote-btn like" id="likeBtn" title="Gostei">👍 gostei</button>
+        <button class="vote-btn dislike" id="dislikeBtn" title="Não gostei">👎 não gostei</button>
+      </div>
+
+      <div class="volume-row">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 5V4L8 9H4zm11.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 15.5 12z"/></svg>
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="1" />
+      </div>
+
+      <button class="expand-btn" id="recentToggleBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        tocadas recentemente
+      </button>
+      <div class="expand-panel" id="recentPanel">
+        <div id="recentList">
+          <div class="empty">Nada tocado ainda.</div>
+        </div>
+      </div>
+
+      <button class="expand-btn" id="playlistToggleBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        playlist completa
+      </button>
+      <div class="expand-panel" id="playlistPanel">
+        <div id="playlist">
+          <div class="empty">Carregando playlist…</div>
+        </div>
+      </div>
+
+      <div class="up-next" id="upNext" style="display: none;">
+        <div class="icon">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg>
+        </div>
+        <div class="meta">
+          <div class="label">a seguir</div>
+          <div class="title" id="upNextTitle"></div>
+          <div class="artist" id="upNextArtist"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <audio id="audio" preload="metadata"></audio>
+
+  <script src="/app.js"></script>
+</body>
+</html>
