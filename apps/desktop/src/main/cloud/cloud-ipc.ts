@@ -107,6 +107,10 @@ export function createCloudIpcHandlers({
     },
 
     listStatuses: async () => service.listStatuses(),
+    listPlaylistStatuses: async () => service.listPlaylistStatuses(),
+    syncPlaylist: async (playlistId: number) =>
+      service.syncPlaylist(playlistId),
+    unsyncPlaylist: (playlistId: number) => service.unsyncPlaylist(playlistId),
     enqueueTrack: async (trackId: number) => service.enqueueTrack(trackId),
     removeTrack: (trackId: number) => service.removeTrack(trackId),
   }

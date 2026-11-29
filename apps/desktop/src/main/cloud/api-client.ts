@@ -1,7 +1,9 @@
 import type {
   ApiError,
+  CloudPlaylist,
   CloudTrack,
   DeviceTokenResponse,
+  PlaylistInput,
   SignedUrl,
   TrackMetadataInput,
   UploadKind,
@@ -104,6 +106,13 @@ export function createCloudApiClient({
         method: 'PUT',
         body: input,
       }),
+    putPlaylist: (playlistId: string, input: PlaylistInput) =>
+      request<CloudPlaylist>(`/v1/playlists/${playlistId}`, {
+        method: 'PUT',
+        body: input,
+      }),
+    deletePlaylist: (playlistId: string) =>
+      request<void>(`/v1/playlists/${playlistId}`, { method: 'DELETE' }),
     deleteTrack: (trackId: string) =>
       request<void>(`/v1/tracks/${trackId}`, { method: 'DELETE' }),
     requestUpload: (

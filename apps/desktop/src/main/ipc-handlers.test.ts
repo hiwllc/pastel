@@ -465,3 +465,84 @@ describe('IPC handlers', () => {
     ).toBeNull()
   })
 })
+
+describe('IPC handlers: ganchos da nuvem', () => {
+  function setupWithCloud() {
+    const calls: Array<string> = []
+    const repository = createRepository()
+    const playlistRepository = createPlaylistRepositoryFake()
+    vi.mocked(playlistRepository.remove).mockImplementation(() => {
+      calls.push('remove')
+    })
+    vi.mocked(repository.deleteById).mockImplementation(() => {
+      calls.push('deleteById')
+      return 1
+    })
+    const playlistSnapshot = { cloudId: 'uuid-1', trackIds: [1] }
+    const trackSnapshot = {
+      trackId: 5,
+      contentHash: 'h',
+      wasInCloud: true,
+      playlistIds: [],
+    }
+    const cloudHooks = {
+      onTrackAddedToPlaylist: vi.fn(),
+      onTrackRemovedFromPlaylist: vi.fn(async () => {}),
+      onPlaylistChanged: vi.fn(),
+      snapshotPlaylist: vi.fn(() => {
+        calls.push('snapshotPlaylist')
+        return playlistSnapshot
+      }),
+      onPlaylistDeleted: vi.fn(async () => {}),
+      snapshotTrack: vi.fn(() => {
+        calls.push('snapshotTrack')
+        return trackSnapshot
+      }),
+      onTrackDeleted: vi.fn(),
+    }
+    const handlers = createIpcHandlers({
+      repository,
+      playlistRepository,
+      chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+      cloudHooks,
+    })
+    return { handlers, cloudHooks, calls, playlistSnapshot, trackSnapshot }
+  }
+
+  it('notifica a nuvem depois de mexer nas faixas e na ordem de uma playlist', () => {
+    const { handlers, cloudHooks } = setupWithCloud()
+
+    handlers.addTrackToPlaylist(7, 2)
+    handlers.removeTrackFromPlaylist(7, 3)
+    handlers.reorderPlaylistTracks(7, [3, 2])
+    handlers.renamePlaylist(7, 'Nova')
+
+    expect(cloudHooks.onTrackAddedToPlaylist).toHaveBeenCalledWith(7, 2)
+    expect(cloudHooks.onTrackRemovedFromPlaylist).toHaveBeenCalledWith(7, 3)
+    expect(cloudHooks.onPlaylistChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('tira o snapshot ANTES de apagar a playlist (o cascade leva as faixas)', () => {
+    const { handlers, cloudHooks, calls, playlistSnapshot } = setupWithCloud()
+
+    handlers.deletePlaylist(7)
+
+    expect(calls).toEqual(['snapshotPlaylist', 'remove'])
+    expect(cloudHooks.onPlaylistDeleted).toHaveBeenCalledWith(
+      7,
+      playlistSnapshot,
+    )
+  })
+
+  it('tira o snapshot ANTES de apagar a faixa da biblioteca', () => {
+    const { handlers, cloudHooks, calls, trackSnapshot } = setupWithCloud()
+
+    expect(handlers.deleteTrack(5)).toEqual({ deleted: true })
+
+    expect(calls).toEqual(['snapshotTrack', 'deleteById'])
+    expect(cloudHooks.onTrackDeleted).toHaveBeenCalledWith(trackSnapshot)
+  })
+})

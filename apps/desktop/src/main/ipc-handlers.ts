@@ -6,11 +6,26 @@ import type {
   LibraryScanResult,
   LibraryTrack,
 } from '../shared/library'
+import type { CloudSyncService } from './cloud/sync-service'
 import type { LibraryRepository } from './library-repository'
 import type { PlaylistRepository } from './playlist-repository'
 import { pickRecommendation } from './recommendation'
 
+// Ganchos da sincronização com a nuvem: playlists sincronizadas acompanham as
+// mudanças feitas aqui. Opcional pra testar os handlers sem a nuvem
+type CloudHooks = Pick<
+  CloudSyncService,
+  | 'onTrackAddedToPlaylist'
+  | 'onTrackRemovedFromPlaylist'
+  | 'onPlaylistChanged'
+  | 'snapshotPlaylist'
+  | 'onPlaylistDeleted'
+  | 'snapshotTrack'
+  | 'onTrackDeleted'
+>
+
 type IpcHandlerDependencies = {
+  cloudHooks?: CloudHooks
   repository: LibraryRepository
   playlistRepository: PlaylistRepository
   chooseLibraryDirectory: () => Promise<string | null>
@@ -31,6 +46,7 @@ export function createIpcHandlers({
   confirmLibraryReset,
   getUserName,
   scanLibrary,
+  cloudHooks,
   random = Math.random,
   now = Date.now,
 }: IpcHandlerDependencies) {
@@ -73,9 +89,17 @@ export function createIpcHandlers({
 
       return scanLibrary(directory, onProgress)
     },
-    deleteTrack: (id: number): { deleted: boolean } => ({
-      deleted: repository.deleteById(id) > 0,
-    }),
+    deleteTrack: (id: number): { deleted: boolean } => {
+      // Antes de apagar: o cascade leva junto o que a limpeza da nuvem lê
+      const snapshot = cloudHooks?.snapshotTrack(id)
+      const deleted = repository.deleteById(id) > 0
+
+      if (deleted && snapshot) {
+        cloudHooks?.onTrackDeleted(snapshot)
+      }
+
+      return { deleted }
+    },
     toggleLiked: (id: number) => repository.toggleLiked(id),
     recordPlay: (id: number) => repository.recordPlay(id),
     listRecentlyPlayed: (limit: number) => repository.listRecentlyPlayed(limit),
@@ -96,17 +120,33 @@ export function createIpcHandlers({
     },
     listPlaylists: () => playlistRepository.list(),
     createPlaylist: (name: string) => playlistRepository.create(name),
-    renamePlaylist: (id: number, name: string) =>
-      playlistRepository.rename(id, name),
-    deletePlaylist: (id: number) => playlistRepository.remove(id),
-    addTrackToPlaylist: (playlistId: number, trackId: number) =>
-      playlistRepository.addTrack(playlistId, trackId),
-    removeTrackFromPlaylist: (playlistId: number, trackId: number) =>
-      playlistRepository.removeTrack(playlistId, trackId),
+    renamePlaylist: (id: number, name: string) => {
+      playlistRepository.rename(id, name)
+      cloudHooks?.onPlaylistChanged(id)
+    },
+    deletePlaylist: (id: number) => {
+      const snapshot = cloudHooks?.snapshotPlaylist(id) ?? null
+      playlistRepository.remove(id)
+
+      if (snapshot) {
+        void cloudHooks?.onPlaylistDeleted(id, snapshot)
+      }
+    },
+    addTrackToPlaylist: (playlistId: number, trackId: number) => {
+      playlistRepository.addTrack(playlistId, trackId)
+      cloudHooks?.onTrackAddedToPlaylist(playlistId, trackId)
+    },
+    removeTrackFromPlaylist: (playlistId: number, trackId: number) => {
+      playlistRepository.removeTrack(playlistId, trackId)
+      void cloudHooks?.onTrackRemovedFromPlaylist(playlistId, trackId)
+    },
     reorderPlaylistTracks: (
       playlistId: number,
       orderedTrackIds: Array<number>,
-    ) => playlistRepository.reorderTracks(playlistId, orderedTrackIds),
+    ) => {
+      playlistRepository.reorderTracks(playlistId, orderedTrackIds)
+      cloudHooks?.onPlaylistChanged(playlistId)
+    },
     getPlaylistTracks: (playlistId: number) =>
       playlistRepository.getTracks(playlistId),
   }

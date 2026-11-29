@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
@@ -21,7 +22,11 @@ import ffmpegStatic from 'ffmpeg-static'
 import icon from '../../resources/icon.png?asset'
 import trayIconColor from '../../resources/trayIcon.png?asset'
 import trayIconTemplate from '../../resources/trayIconTemplate.png?asset'
-import type { CloudConnectParams, CloudTrackStatus } from '../shared/cloud'
+import type {
+  CloudConnectParams,
+  CloudPlaylistStatus,
+  CloudTrackStatus,
+} from '../shared/cloud'
 import { COVER_PROTOCOL_SCHEME } from '../shared/cover'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
@@ -176,6 +181,15 @@ app.whenReady().then(() => {
         mainWindow.webContents.send(IPC_CHANNELS.cloudStatusChanged, status)
       }
     },
+    notifyPlaylist: (status: CloudPlaylistStatus) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(
+          IPC_CHANNELS.cloudPlaylistStatusChanged,
+          status,
+        )
+      }
+    },
+    randomUUID,
     now: Date.now,
   })
   const cloudHandlers = createCloudIpcHandlers({
@@ -196,6 +210,7 @@ app.whenReady().then(() => {
     repository,
     playlistRepository,
     scanLibrary,
+    cloudHooks: cloudService,
     confirmLibraryReset: async () => {
       const result = await dialog.showMessageBox({
         type: 'warning',
@@ -244,6 +259,16 @@ app.whenReady().then(() => {
   )
   ipcMain.handle(IPC_CHANNELS.cloudRemoveTrack, (_event, trackId: number) =>
     cloudHandlers.removeTrack(trackId),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudListPlaylistStatuses, () =>
+    cloudHandlers.listPlaylistStatuses(),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudSyncPlaylist, (_event, playlistId: number) =>
+    cloudHandlers.syncPlaylist(playlistId),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.cloudUnsyncPlaylist,
+    (_event, playlistId: number) => cloudHandlers.unsyncPlaylist(playlistId),
   )
   ipcMain.handle(
     IPC_CHANNELS.libraryList,

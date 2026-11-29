@@ -5,6 +5,7 @@ import {
   type UploadKind,
 } from '@pastel/shared'
 import type {
+  CloudPlaylistStatus,
   CloudSyncStatus,
   CloudTrackStatus,
   CloudUploadStage,
@@ -23,10 +24,31 @@ type Dependencies = {
   readFile: (path: string) => Promise<Uint8Array>
   removeFile: (path: string) => Promise<void>
   notify: (status: CloudTrackStatus) => void
+  notifyPlaylist: (status: CloudPlaylistStatus) => void
+  randomUUID: () => string
   now: () => number
 }
 
 export const TRACK_PIN = 'track'
+export const playlistPin = (playlistId: number) => `playlist:${playlistId}`
+
+// Capturado ANTES de apagar a playlist/faixa localmente (o cascade apaga as
+// linhas que a limpeza da nuvem precisa ler)
+export type PlaylistSnapshot = { cloudId: string; trackIds: Array<number> }
+export type TrackSnapshot = {
+  trackId: number
+  contentHash: string | null
+  wasInCloud: boolean
+  playlistIds: Array<number>
+}
+
+// Tarefas rápidas (só metadados), na frente das faixas: reordenar uma
+// playlist não pode esperar 50 uploads. Apagar também passa pela fila pra
+// nunca chegar à API antes de um envio da mesma playlist ainda em andamento.
+type MetaJob =
+  | { kind: 'playlist'; playlistId: number }
+  | { kind: 'deletePlaylist'; cloudId: string }
+  | { kind: 'deleteTrack'; contentHash: string }
 
 function describeError(error: unknown): string {
   if (error instanceof CloudApiError && error.status === 401) {
@@ -38,11 +60,16 @@ function describeError(error: unknown): string {
   return 'Erro desconhecido.'
 }
 
-// Fila de envio pra nuvem: uma faixa por vez (a compressão é o passo pesado),
-// persistida nas colunas cloud_status (sobrevive a fechar o app via resume()).
-// Cada faixa só fica na nuvem enquanto tiver pelo menos um motivo (pin).
+const isNotFound = (error: unknown): boolean =>
+  error instanceof CloudApiError && error.status === 404
+
+// Fila de envio pra nuvem: uma tarefa por vez (a compressão é o passo
+// pesado), persistida nas colunas cloud_status de tracks/playlists (sobrevive
+// a fechar o app via resume()). Cada faixa só fica na nuvem enquanto tiver
+// pelo menos um motivo (pin): envio manual ('track') ou playlist sincronizada.
 export function createCloudSyncService(deps: Dependencies) {
-  const queue: Array<number> = []
+  const metaQueue: Array<MetaJob> = []
+  const trackQueue: Array<number> = []
   let draining: Promise<void> | null = null
 
   const emit = (
@@ -53,6 +80,15 @@ export function createCloudSyncService(deps: Dependencies) {
   ) => {
     deps.repository.setStatus(trackId, status, error)
     deps.notify({ trackId, status, stage, error })
+  }
+
+  const emitPlaylist = (
+    playlistId: number,
+    status: CloudSyncStatus | null,
+    error: string | null = null,
+  ) => {
+    deps.repository.setPlaylistStatus(playlistId, status, error)
+    deps.notifyPlaylist({ playlistId, status, error })
   }
 
   const uploadObject = async (
@@ -71,6 +107,19 @@ export function createCloudSyncService(deps: Dependencies) {
     await client.completeUpload(hash, { kind, key: target.key })
   }
 
+  const ensureHash = async (track: {
+    id: number
+    path: string
+    contentHash: string | null
+  }) => {
+    if (track.contentHash) {
+      return track.contentHash
+    }
+    const hash = await deps.hashFile(track.path)
+    deps.repository.setContentHash(track.id, hash)
+    return hash
+  }
+
   const processTrack = async (client: CloudApiClient, trackId: number) => {
     const track = deps.repository.getTrackForUpload(trackId)
 
@@ -80,10 +129,7 @@ export function createCloudSyncService(deps: Dependencies) {
     }
 
     emit(trackId, 'uploading', 'preparing')
-    const hash = track.contentHash ?? (await deps.hashFile(track.path))
-    if (!track.contentHash) {
-      deps.repository.setContentHash(trackId, hash)
-    }
+    const hash = await ensureHash(track)
 
     await client.putTrack(hash, {
       title: track.title,
@@ -123,7 +169,7 @@ export function createCloudSyncService(deps: Dependencies) {
       )
     }
 
-    // Removida da nuvem pelo usuário durante o envio: desfaz
+    // Removida da nuvem (ou da biblioteca) durante o envio: desfaz
     if (deps.repository.countPins(trackId) === 0) {
       await client.deleteTrack(hash).catch(() => {})
       emit(trackId, null)
@@ -133,19 +179,90 @@ export function createCloudSyncService(deps: Dependencies) {
     emit(trackId, 'synced')
   }
 
+  // Manda o "manifesto": nome + hashes das faixas na ordem. Pode citar faixas
+  // ainda na fila; o celular mostra só as que já têm áudio.
+  const processPlaylist = async (
+    client: CloudApiClient,
+    playlistId: number,
+  ) => {
+    const playlist = deps.repository.getPlaylistForSync(playlistId)
+
+    // Apagada ou dessincronizada enquanto esperava
+    if (!playlist?.cloudId) {
+      return
+    }
+
+    emitPlaylist(playlistId, 'uploading')
+    const trackIds: Array<string> = []
+    for (const track of playlist.tracks) {
+      let hash: string
+      try {
+        hash = await ensureHash(track)
+      } catch {
+        // Arquivo inacessível (disco desconectado): fica de fora do manifesto,
+        // o celular não teria como tocar mesmo; entra no próximo envio
+        continue
+      }
+      // Dois arquivos idênticos na playlist viram uma faixa só na nuvem
+      if (!trackIds.includes(hash)) {
+        trackIds.push(hash)
+      }
+    }
+
+    await client.putPlaylist(playlist.cloudId, {
+      name: playlist.name,
+      trackIds,
+    })
+
+    // Dessincronizada durante o envio: o deletePlaylist já está na fila atrás
+    if (deps.repository.getPlaylistCloudId(playlistId) === playlist.cloudId) {
+      emitPlaylist(playlistId, 'synced')
+    }
+  }
+
+  const processMeta = async (client: CloudApiClient, job: MetaJob) => {
+    if (job.kind === 'playlist') {
+      try {
+        await processPlaylist(client, job.playlistId)
+      } catch (error) {
+        if (deps.repository.getPlaylistCloudId(job.playlistId)) {
+          emitPlaylist(job.playlistId, 'error', describeError(error))
+        }
+      }
+      return
+    }
+
+    // Remoções: best-effort (404 = já não estava lá). Sem tabela de
+    // pendências: se falhar (ex.: offline), o item fica na nuvem até a
+    // próxima remoção explícita. Raro e inofensivo, só ocupa espaço
+    const remove =
+      job.kind === 'deletePlaylist'
+        ? client.deletePlaylist(job.cloudId)
+        : client.deleteTrack(job.contentHash)
+    await remove.catch(() => {})
+  }
+
+  const hasWork = () => metaQueue.length > 0 || trackQueue.length > 0
+
   const drain = (): Promise<void> => {
     if (draining) {
       return draining
     }
 
     const run = async () => {
-      while (queue.length > 0) {
+      while (hasWork()) {
         const client = await deps.getClient()
         if (!client) {
           return
         }
 
-        const trackId = queue.shift() as number
+        const meta = metaQueue.shift()
+        if (meta) {
+          await processMeta(client, meta)
+          continue
+        }
+
+        const trackId = trackQueue.shift() as number
         try {
           await processTrack(client, trackId)
         } catch (error) {
@@ -164,16 +281,12 @@ export function createCloudSyncService(deps: Dependencies) {
     return draining
   }
 
-  const schedule = (trackId: number) => {
-    if (!queue.includes(trackId)) {
-      queue.push(trackId)
-    }
-
-    // Se a fila está terminando agora, o loop pode já ter saído sem ver esta
-    // faixa: tenta de novo quando ele acabar
+  // Se a fila está terminando agora, o loop pode já ter saído sem ver a
+  // tarefa nova: tenta de novo quando ele acabar
+  const kick = () => {
     if (draining) {
       void draining.then(() => {
-        if (queue.includes(trackId)) {
+        if (hasWork()) {
           void drain()
         }
       })
@@ -182,65 +295,208 @@ export function createCloudSyncService(deps: Dependencies) {
     void drain()
   }
 
-  return {
-    enqueueTrack: (trackId: number, reason = TRACK_PIN) => {
-      deps.repository.addPin(trackId, reason, deps.now())
-      const status = deps.repository.getStatus(trackId)
+  const scheduleTrack = (trackId: number) => {
+    if (!trackQueue.includes(trackId)) {
+      trackQueue.push(trackId)
+    }
+    kick()
+  }
 
-      // Já na nuvem ou a caminho: o novo motivo basta
-      if (
-        status === 'synced' ||
-        status === 'uploading' ||
-        queue.includes(trackId)
-      ) {
-        return
-      }
+  // Uma tarefa por playlist na fila basta: ela lê o estado atual ao rodar.
+  // Se a playlist está sendo enviada agora, ela já saiu da fila e entra de
+  // novo (a mudança chegou depois da leitura)
+  const schedulePlaylist = (playlistId: number) => {
+    const queued = metaQueue.some(
+      (job) => job.kind === 'playlist' && job.playlistId === playlistId,
+    )
+    if (!queued) {
+      emitPlaylist(playlistId, 'queued')
+      metaQueue.push({ kind: 'playlist', playlistId })
+    }
+    kick()
+  }
 
-      emit(trackId, 'queued')
-      schedule(trackId)
-    },
+  const scheduleMeta = (job: MetaJob) => {
+    metaQueue.push(job)
+    kick()
+  }
 
-    removeTrack: async (trackId: number, reason = TRACK_PIN) => {
-      deps.repository.removePin(trackId, reason)
+  const enqueueTrack = (trackId: number, reason = TRACK_PIN) => {
+    deps.repository.addPin(trackId, reason, deps.now())
+    const status = deps.repository.getStatus(trackId)
 
-      if (deps.repository.countPins(trackId) > 0) {
-        return
-      }
+    // Já na nuvem ou a caminho: o novo motivo basta
+    if (
+      status === 'synced' ||
+      status === 'uploading' ||
+      trackQueue.includes(trackId)
+    ) {
+      return
+    }
 
-      const queued = queue.indexOf(trackId)
-      if (queued !== -1) {
-        queue.splice(queued, 1)
-        emit(trackId, null)
-        return
-      }
+    emit(trackId, 'queued')
+    scheduleTrack(trackId)
+  }
 
-      // Enviando agora: processTrack desfaz ao terminar (checa os pins)
-      if (deps.repository.getStatus(trackId) === 'uploading') {
-        return
-      }
+  const removeTrack = async (trackId: number, reason = TRACK_PIN) => {
+    deps.repository.removePin(trackId, reason)
 
-      const track = deps.repository.getTrackForUpload(trackId)
-      const client = await deps.getClient()
-      if (track?.contentHash && client) {
-        try {
-          await client.deleteTrack(track.contentHash)
-        } catch (error) {
-          // 404 = já não estava lá; qualquer outro erro mantém o estado
-          if (!(error instanceof CloudApiError && error.status === 404)) {
-            emit(trackId, 'error', null, describeError(error))
-            return
-          }
+    if (deps.repository.countPins(trackId) > 0) {
+      return
+    }
+
+    const queued = trackQueue.indexOf(trackId)
+    if (queued !== -1) {
+      trackQueue.splice(queued, 1)
+      emit(trackId, null)
+      return
+    }
+
+    const status = deps.repository.getStatus(trackId)
+
+    // Enviando agora: processTrack desfaz ao terminar (checa os pins)
+    if (status === 'uploading') {
+      return
+    }
+
+    // Nunca chegou à nuvem (ou já tinha saído)
+    if (status === null) {
+      return
+    }
+
+    const track = deps.repository.getTrackForUpload(trackId)
+    const client = await deps.getClient()
+    if (track?.contentHash && client) {
+      try {
+        await client.deleteTrack(track.contentHash)
+      } catch (error) {
+        // 404 = já não estava lá; qualquer outro erro mantém o estado
+        if (!isNotFound(error)) {
+          emit(trackId, 'error', null, describeError(error))
+          return
         }
       }
-      emit(trackId, null)
+    }
+    emit(trackId, null)
+  }
+
+  return {
+    enqueueTrack,
+    removeTrack,
+
+    // Liga a sincronização (ou reenvia, se já estava ligada)
+    syncPlaylist: (playlistId: number) => {
+      const playlist = deps.repository.getPlaylistForSync(playlistId)
+      if (!playlist) {
+        return
+      }
+
+      if (!playlist.cloudId) {
+        deps.repository.setPlaylistCloudId(playlistId, deps.randomUUID())
+      }
+
+      // Manifesto primeiro: a playlist aparece no celular logo, e as faixas
+      // vão ficando tocáveis conforme sobem
+      schedulePlaylist(playlistId)
+      for (const track of playlist.tracks) {
+        enqueueTrack(track.id, playlistPin(playlistId))
+      }
+    },
+
+    unsyncPlaylist: async (playlistId: number) => {
+      const playlist = deps.repository.getPlaylistForSync(playlistId)
+      if (!playlist?.cloudId) {
+        return
+      }
+
+      deps.repository.setPlaylistCloudId(playlistId, null)
+      deps.notifyPlaylist({ playlistId, status: null, error: null })
+      scheduleMeta({ kind: 'deletePlaylist', cloudId: playlist.cloudId })
+
+      for (const track of playlist.tracks) {
+        await removeTrack(track.id, playlistPin(playlistId))
+      }
+    },
+
+    // ---------- ganchos das operações de playlist/biblioteca ----------
+
+    onTrackAddedToPlaylist: (playlistId: number, trackId: number) => {
+      if (!deps.repository.getPlaylistCloudId(playlistId)) {
+        return
+      }
+      schedulePlaylist(playlistId)
+      enqueueTrack(trackId, playlistPin(playlistId))
+    },
+
+    onTrackRemovedFromPlaylist: async (playlistId: number, trackId: number) => {
+      if (!deps.repository.getPlaylistCloudId(playlistId)) {
+        return
+      }
+      schedulePlaylist(playlistId)
+      await removeTrack(trackId, playlistPin(playlistId))
+    },
+
+    // Renomeou ou reordenou
+    onPlaylistChanged: (playlistId: number) => {
+      if (deps.repository.getPlaylistCloudId(playlistId)) {
+        schedulePlaylist(playlistId)
+      }
+    },
+
+    snapshotPlaylist: (playlistId: number): PlaylistSnapshot | null => {
+      const playlist = deps.repository.getPlaylistForSync(playlistId)
+      return playlist?.cloudId
+        ? {
+            cloudId: playlist.cloudId,
+            trackIds: playlist.tracks.map((track) => track.id),
+          }
+        : null
+    },
+
+    onPlaylistDeleted: async (
+      playlistId: number,
+      snapshot: PlaylistSnapshot,
+    ) => {
+      scheduleMeta({ kind: 'deletePlaylist', cloudId: snapshot.cloudId })
+      for (const trackId of snapshot.trackIds) {
+        await removeTrack(trackId, playlistPin(playlistId))
+      }
+    },
+
+    snapshotTrack: (trackId: number): TrackSnapshot => {
+      const track = deps.repository.getTrackForUpload(trackId)
+      return {
+        trackId,
+        contentHash: track?.contentHash ?? null,
+        wasInCloud: deps.repository.getStatus(trackId) !== null,
+        playlistIds: deps.repository.listSyncedPlaylistIdsWithTrack(trackId),
+      }
+    },
+
+    // A faixa saiu da biblioteca: os pins foram junto (cascade), então sai
+    // da nuvem também, e as playlists que a tinham reenviam o manifesto
+    onTrackDeleted: (snapshot: TrackSnapshot) => {
+      const queued = trackQueue.indexOf(snapshot.trackId)
+      if (queued !== -1) {
+        trackQueue.splice(queued, 1)
+      } else if (snapshot.wasInCloud && snapshot.contentHash) {
+        // Se estava enviando agora, processTrack desfaz sozinho (0 pins)
+        scheduleMeta({ kind: 'deleteTrack', contentHash: snapshot.contentHash })
+      }
+      for (const playlistId of snapshot.playlistIds) {
+        schedulePlaylist(playlistId)
+      }
     },
 
     // Na abertura do app e ao conectar: retoma o que ficou pela metade
     resume: () => {
+      for (const playlistId of deps.repository.listPendingPlaylistIds()) {
+        schedulePlaylist(playlistId)
+      }
       for (const trackId of deps.repository.listPendingIds()) {
         emit(trackId, 'queued')
-        if (!queue.includes(trackId)) {
-          queue.push(trackId)
+        if (!trackQueue.includes(trackId)) {
+          trackQueue.push(trackId)
         }
       }
       return drain()
@@ -249,13 +505,21 @@ export function createCloudSyncService(deps: Dependencies) {
     listStatuses: (): Array<CloudTrackStatus> =>
       deps.repository.listStatuses().map((row) => ({ ...row, stage: null })),
 
+    listPlaylistStatuses: (): Array<CloudPlaylistStatus> =>
+      deps.repository.listPlaylistStatuses(),
+
     reset: () => {
-      queue.length = 0
+      metaQueue.length = 0
+      trackQueue.length = 0
       deps.repository.clearCloudState()
     },
 
     // Pros testes: espera a fila esvaziar
-    whenIdle: () => draining ?? Promise.resolve(),
+    whenIdle: async () => {
+      while (draining) {
+        await draining
+      }
+    },
   }
 }
 

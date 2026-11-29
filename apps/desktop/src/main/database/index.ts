@@ -107,6 +107,16 @@ export function initializeDatabase() {
     }
   }
 
+  for (const column of ['cloud_id', 'cloud_status', 'cloud_error']) {
+    const exists = sqlite
+      .prepare("SELECT name FROM pragma_table_info('playlists') WHERE name = ?")
+      .get(column)
+
+    if (!exists) {
+      sqlite.exec(`ALTER TABLE playlists ADD COLUMN ${column} TEXT`)
+    }
+  }
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS cloud_pins (
       track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,

@@ -50,6 +50,10 @@ export const playlists = sqliteTable('playlists', {
   name: text('name').notNull(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
+  // UUID da playlist na nuvem; não nulo = sincronização ligada
+  cloudId: text('cloud_id'),
+  cloudStatus: text('cloud_status'),
+  cloudError: text('cloud_error'),
 })
 
 export const playlistTracks = sqliteTable('playlist_tracks', {

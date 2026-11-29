@@ -2,6 +2,7 @@ import type {
   CloudConnection,
   CloudConnectParams,
   CloudConnectResult,
+  CloudPlaylistStatus,
   CloudTrackStatus,
 } from './cloud'
 import type {
@@ -49,6 +50,10 @@ export const IPC_CHANNELS = {
   cloudEnqueueTrack: 'cloud:enqueueTrack',
   cloudRemoveTrack: 'cloud:removeTrack',
   cloudStatusChanged: 'cloud:statusChanged',
+  cloudListPlaylistStatuses: 'cloud:listPlaylistStatuses',
+  cloudSyncPlaylist: 'cloud:syncPlaylist',
+  cloudUnsyncPlaylist: 'cloud:unsyncPlaylist',
+  cloudPlaylistStatusChanged: 'cloud:playlistStatusChanged',
 } as const
 
 export type AppApi = {
@@ -100,6 +105,13 @@ export type AppApi = {
     // Push do main a cada mudança de status de uma faixa (fila, envio, erro)
     onStatusChanged: (
       callback: (status: CloudTrackStatus) => void,
+    ) => () => void
+    listPlaylistStatuses: () => Promise<Array<CloudPlaylistStatus>>
+    // Liga a sincronização: envia as faixas e acompanha as mudanças da playlist
+    syncPlaylist: (playlistId: number) => Promise<void>
+    unsyncPlaylist: (playlistId: number) => Promise<void>
+    onPlaylistStatusChanged: (
+      callback: (status: CloudPlaylistStatus) => void,
     ) => () => void
   }
 }

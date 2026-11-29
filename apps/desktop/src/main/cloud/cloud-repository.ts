@@ -1,7 +1,20 @@
-import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { CloudSyncStatus } from '../../shared/cloud'
 import type { AppDatabase } from '../database'
-import { cloudPins, tracks } from '../database/schema'
+import {
+  cloudPins,
+  playlists,
+  playlistTracks,
+  tracks,
+} from '../database/schema'
+
+export type PlaylistForSync = {
+  id: number
+  name: string
+  cloudId: string | null
+  // Na ordem da playlist
+  tracks: Array<{ id: number; path: string; contentHash: string | null }>
+}
 
 export type TrackForUpload = {
   id: number
@@ -107,9 +120,113 @@ export function createCloudRepository(database: AppDatabase) {
         .from(cloudPins)
         .where(eq(cloudPins.trackId, trackId))
         .get()?.total ?? 0,
+    // ---------- playlists ----------
+    getPlaylistForSync: (id: number): PlaylistForSync | undefined => {
+      const playlist = database
+        .select({
+          id: playlists.id,
+          name: playlists.name,
+          cloudId: playlists.cloudId,
+        })
+        .from(playlists)
+        .where(eq(playlists.id, id))
+        .get()
+
+      if (!playlist) {
+        return undefined
+      }
+
+      const rows = database
+        .select({
+          id: tracks.id,
+          path: tracks.path,
+          contentHash: tracks.contentHash,
+        })
+        .from(playlistTracks)
+        .innerJoin(tracks, eq(tracks.id, playlistTracks.trackId))
+        .where(eq(playlistTracks.playlistId, id))
+        .orderBy(asc(playlistTracks.position))
+        .all()
+
+      return { ...playlist, tracks: rows }
+    },
+    getPlaylistCloudId: (id: number): string | null =>
+      database
+        .select({ cloudId: playlists.cloudId })
+        .from(playlists)
+        .where(eq(playlists.id, id))
+        .get()?.cloudId ?? null,
+    setPlaylistCloudId: (id: number, cloudId: string | null) => {
+      database
+        .update(playlists)
+        .set(
+          cloudId === null
+            ? { cloudId: null, cloudStatus: null, cloudError: null }
+            : { cloudId },
+        )
+        .where(eq(playlists.id, id))
+        .run()
+    },
+    setPlaylistStatus: (
+      id: number,
+      status: CloudSyncStatus | null,
+      error: string | null,
+    ) => {
+      database
+        .update(playlists)
+        .set({ cloudStatus: status, cloudError: error })
+        .where(eq(playlists.id, id))
+        .run()
+    },
+    listPlaylistStatuses: () =>
+      database
+        .select({
+          playlistId: playlists.id,
+          status: playlists.cloudStatus,
+          error: playlists.cloudError,
+        })
+        .from(playlists)
+        .where(isNotNull(playlists.cloudId))
+        .all() as Array<{
+        playlistId: number
+        status: CloudSyncStatus | null
+        error: string | null
+      }>,
+    listPendingPlaylistIds: (): Array<number> =>
+      database
+        .select({ id: playlists.id })
+        .from(playlists)
+        .where(
+          and(
+            isNotNull(playlists.cloudId),
+            inArray(playlists.cloudStatus, ['queued', 'uploading']),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    // Playlists sincronizadas que contêm a faixa (pra reenviar o manifesto
+    // quando ela sai da biblioteca)
+    listSyncedPlaylistIdsWithTrack: (trackId: number): Array<number> =>
+      database
+        .selectDistinct({ id: playlists.id })
+        .from(playlistTracks)
+        .innerJoin(playlists, eq(playlists.id, playlistTracks.playlistId))
+        .where(
+          and(
+            eq(playlistTracks.trackId, trackId),
+            isNotNull(playlists.cloudId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+
     // Ao desconectar: o estado local passa a não valer (outra conta, outra API)
     clearCloudState: () => {
       database.update(tracks).set({ cloudStatus: null, cloudError: null }).run()
+      database
+        .update(playlists)
+        .set({ cloudId: null, cloudStatus: null, cloudError: null })
+        .run()
       database.delete(cloudPins).run()
     },
   }

@@ -31,3 +31,11 @@ export type CloudConnectParams = {
 export type CloudConnectResult =
   | { ok: true; connection: CloudConnection }
   | { ok: false; error: string }
+
+// Estado do "manifesto" da playlist na nuvem (nome + ordem das faixas). O
+// envio das faixas em si tem o status de cada faixa
+export type CloudPlaylistStatus = {
+  playlistId: number
+  status: CloudSyncStatus | null
+  error: string | null
+}

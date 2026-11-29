@@ -1,5 +1,5 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron'
-import type { CloudTrackStatus } from '../shared/cloud'
+import type { CloudPlaylistStatus, CloudTrackStatus } from '../shared/cloud'
 import { type AppApi, IPC_CHANNELS } from '../shared/ipc'
 import type { LibraryScanProgress } from '../shared/library'
 import type { PlayerTrayCommand } from '../shared/player'
@@ -86,6 +86,26 @@ const api: AppApi = {
 
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.cloudStatusChanged, listener)
+    },
+    listPlaylistStatuses: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudListPlaylistStatuses),
+    syncPlaylist: (playlistId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudSyncPlaylist, playlistId),
+    unsyncPlaylist: (playlistId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudUnsyncPlaylist, playlistId),
+    onPlaylistStatusChanged: (callback) => {
+      const listener = (
+        _event: IpcRendererEvent,
+        status: CloudPlaylistStatus,
+      ) => callback(status)
+
+      ipcRenderer.on(IPC_CHANNELS.cloudPlaylistStatusChanged, listener)
+
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.cloudPlaylistStatusChanged,
+          listener,
+        )
     },
   },
 }

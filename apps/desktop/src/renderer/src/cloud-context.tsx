@@ -10,6 +10,7 @@ import {
 import type {
   CloudConnection,
   CloudConnectParams,
+  CloudPlaylistStatus,
   CloudTrackStatus,
 } from '../../shared/cloud'
 
@@ -18,52 +19,87 @@ type CloudContextValue = {
   isLoading: boolean
   statuses: Map<number, CloudTrackStatus>
   getStatus: (trackId: number) => CloudTrackStatus | null
+  // Presente no mapa = playlist com a sincronização ligada
+  playlistStatuses: Map<number, CloudPlaylistStatus>
+  getPlaylistStatus: (playlistId: number) => CloudPlaylistStatus | null
   connect: (params: CloudConnectParams) => Promise<string | null>
   disconnect: () => Promise<void>
   enqueueTrack: (trackId: number) => Promise<void>
   removeTrack: (trackId: number) => Promise<void>
+  syncPlaylist: (playlistId: number) => Promise<void>
+  unsyncPlaylist: (playlistId: number) => Promise<void>
 }
 
 const CloudContext = createContext<CloudContextValue | null>(null)
 
-// Conexão com a nuvem + status de envio por faixa. Instanciado uma vez em
-// Layout; os status chegam do main via push (cloud:statusChanged)
+// Aplica um push do main num Map de status (status null = sai do mapa)
+function applyStatus<T extends { status: unknown }>(
+  current: Map<number, T>,
+  id: number,
+  status: T,
+): Map<number, T> {
+  const next = new Map(current)
+  if (status.status === null) {
+    next.delete(id)
+  } else {
+    next.set(id, status)
+  }
+  return next
+}
+
+// Conexão com a nuvem + status de envio por faixa e por playlist.
+// Instanciado uma vez em Layout; os status chegam do main via push
 export function CloudProvider({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<CloudConnection | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [statuses, setStatuses] = useState<Map<number, CloudTrackStatus>>(
     () => new Map(),
   )
+  const [playlistStatuses, setPlaylistStatuses] = useState<
+    Map<number, CloudPlaylistStatus>
+  >(() => new Map())
 
   useEffect(() => {
-    const unsubscribe = window.api.cloud.onStatusChanged((status) => {
-      setStatuses((current) => {
-        const next = new Map(current)
-        if (status.status === null) {
-          next.delete(status.trackId)
-        } else {
-          next.set(status.trackId, status)
-        }
-        return next
-      })
+    const unsubscribeTracks = window.api.cloud.onStatusChanged((status) => {
+      setStatuses((current) => applyStatus(current, status.trackId, status))
     })
+    const unsubscribePlaylists = window.api.cloud.onPlaylistStatusChanged(
+      (status) => {
+        setPlaylistStatuses((current) =>
+          applyStatus(current, status.playlistId, status),
+        )
+      },
+    )
 
     void Promise.all([
       window.api.cloud.getConnection(),
       window.api.cloud.listStatuses(),
+      window.api.cloud.listPlaylistStatuses(),
     ])
-      .then(([currentConnection, list]) => {
+      .then(([currentConnection, trackList, playlistList]) => {
         setConnection(currentConnection)
-        setStatuses(new Map(list.map((status) => [status.trackId, status])))
+        setStatuses(
+          new Map(trackList.map((status) => [status.trackId, status])),
+        )
+        setPlaylistStatuses(
+          new Map(playlistList.map((status) => [status.playlistId, status])),
+        )
       })
       .finally(() => setIsLoading(false))
 
-    return unsubscribe
+    return () => {
+      unsubscribeTracks()
+      unsubscribePlaylists()
+    }
   }, [])
 
   const getStatus = useCallback(
     (trackId: number) => statuses.get(trackId) ?? null,
     [statuses],
+  )
+  const getPlaylistStatus = useCallback(
+    (playlistId: number) => playlistStatuses.get(playlistId) ?? null,
+    [playlistStatuses],
   )
 
   // Retorna a mensagem de erro, ou null se conectou
@@ -80,6 +116,7 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     await window.api.cloud.disconnect()
     setConnection(null)
     setStatuses(new Map())
+    setPlaylistStatuses(new Map())
   }, [])
 
   const enqueueTrack = useCallback(
@@ -90,6 +127,14 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     (trackId: number) => window.api.cloud.removeTrack(trackId),
     [],
   )
+  const syncPlaylist = useCallback(
+    (playlistId: number) => window.api.cloud.syncPlaylist(playlistId),
+    [],
+  )
+  const unsyncPlaylist = useCallback(
+    (playlistId: number) => window.api.cloud.unsyncPlaylist(playlistId),
+    [],
+  )
 
   const value = useMemo(
     () => ({
@@ -97,20 +142,28 @@ export function CloudProvider({ children }: { children: ReactNode }) {
       isLoading,
       statuses,
       getStatus,
+      playlistStatuses,
+      getPlaylistStatus,
       connect,
       disconnect,
       enqueueTrack,
       removeTrack,
+      syncPlaylist,
+      unsyncPlaylist,
     }),
     [
       connection,
       isLoading,
       statuses,
       getStatus,
+      playlistStatuses,
+      getPlaylistStatus,
       connect,
       disconnect,
       enqueueTrack,
       removeTrack,
+      syncPlaylist,
+      unsyncPlaylist,
     ],
   )
 

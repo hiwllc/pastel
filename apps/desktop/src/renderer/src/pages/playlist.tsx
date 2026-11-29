@@ -1,5 +1,6 @@
 import { DropdownMenu } from '@renderer/components/dropdown-menu'
 import { Header } from '@renderer/components/header'
+import { PlaylistCloudStatus } from '@renderer/components/playlist-cloud-status'
 import { Tooltip } from '@renderer/components/tooltip'
 import { TrackCard } from '@renderer/components/track-card'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -38,7 +39,13 @@ export function PlaylistPage() {
   const { currentTrack, isPlaying, play } = usePlayer()
   const { toggleLiked, subscribeLikedChange } = useLibrary()
   const buildCloudItems = useCloudMenuItems()
-  const { getStatus: getCloudStatus } = useCloud()
+  const {
+    connection: cloudConnection,
+    getStatus: getCloudStatus,
+    getPlaylistStatus,
+    syncPlaylist,
+    unsyncPlaylist,
+  } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem({
     excludePlaylistId: playlistId,
   })
@@ -46,6 +53,7 @@ export function PlaylistPage() {
   const playlist = playlists.find((item) => item.id === playlistId)
 
   const [tracks, setTracks] = useState<Array<LibraryTrack>>([])
+  const playlistCloudStatus = getPlaylistStatus(playlistId)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isRenaming, setIsRenaming] = useState(false)
@@ -205,6 +213,12 @@ export function PlaylistPage() {
               {playlist.trackCount}{' '}
               {playlist.trackCount === 1 ? 'música' : 'músicas'}
             </p>
+            {playlistCloudStatus ? (
+              <PlaylistCloudStatus
+                status={playlistCloudStatus}
+                tracks={tracks}
+              />
+            ) : null}
           </div>
 
           <Tooltip label="Opções da playlist">
@@ -217,6 +231,27 @@ export function PlaylistPage() {
                   label: 'Renomear playlist',
                   onSelect: startRenaming,
                 },
+                ...(cloudConnection
+                  ? [
+                      playlistCloudStatus
+                        ? {
+                            key: 'cloud-unsync',
+                            label: 'Parar de sincronizar com a nuvem',
+                            confirmLabel: 'Confirmar? Sai da nuvem',
+                            destructive: true,
+                            onSelect: () => {
+                              void unsyncPlaylist(playlistId)
+                            },
+                          }
+                        : {
+                            key: 'cloud-sync',
+                            label: 'Sincronizar com a nuvem',
+                            onSelect: () => {
+                              void syncPlaylist(playlistId)
+                            },
+                          },
+                    ]
+                  : []),
                 {
                   key: 'delete',
                   label: 'Excluir playlist',

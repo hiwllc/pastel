@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { CloudSyncStatus, CloudTrackStatus } from '../../shared/cloud'
+import type {
+  CloudPlaylistStatus,
+  CloudSyncStatus,
+  CloudTrackStatus,
+} from '../../shared/cloud'
 import { type CloudApiClient, CloudApiError } from './api-client'
 import type { CloudRepository, TrackForUpload } from './cloud-repository'
-import { createCloudSyncService } from './sync-service'
+import { createCloudSyncService, playlistPin } from './sync-service'
 
 const HASH = 'a'.repeat(64)
+// Faixa 1 = HASH (testes antigos); as outras ganham um hash próprio
+const hashOf = (id: number) =>
+  id === 1 ? HASH : id.toString(16).padStart(64, '0')
 
 function makeTrack(
   id: number,
@@ -27,14 +34,38 @@ function makeTrack(
   }
 }
 
+type MemoryPlaylist = {
+  name: string
+  cloudId: string | null
+  status: CloudSyncStatus | null
+  error: string | null
+  trackIds: Array<number>
+}
+
 // Repositório em memória com o mesmo contrato do de Drizzle
-function createMemoryRepository(rows: Array<TrackForUpload>) {
+function createMemoryRepository(
+  rows: Array<TrackForUpload>,
+  playlistRows: Record<number, Partial<MemoryPlaylist>> = {},
+) {
   const tracks = new Map(rows.map((row) => [row.id, { ...row }]))
   const status = new Map<
     number,
     { status: CloudSyncStatus | null; error: string | null }
   >()
   const pins = new Set<string>()
+  const playlists = new Map<number, MemoryPlaylist>(
+    Object.entries(playlistRows).map(([id, row]) => [
+      Number(id),
+      {
+        name: `Playlist ${id}`,
+        cloudId: null,
+        status: null,
+        error: null,
+        trackIds: [],
+        ...row,
+      },
+    ]),
+  )
 
   const repository: CloudRepository = {
     getTrackForUpload: (id) => tracks.get(id),
@@ -69,18 +100,80 @@ function createMemoryRepository(rows: Array<TrackForUpload>) {
     },
     countPins: (trackId) =>
       [...pins].filter((pin) => pin.startsWith(`${trackId}:`)).length,
+    getPlaylistForSync: (id) => {
+      const playlist = playlists.get(id)
+      if (!playlist) return undefined
+      return {
+        id,
+        name: playlist.name,
+        cloudId: playlist.cloudId,
+        tracks: playlist.trackIds
+          .map((trackId) => tracks.get(trackId))
+          .filter((track): track is TrackForUpload => track !== undefined)
+          .map((track) => ({
+            id: track.id,
+            path: track.path,
+            contentHash: track.contentHash,
+          })),
+      }
+    },
+    getPlaylistCloudId: (id) => playlists.get(id)?.cloudId ?? null,
+    setPlaylistCloudId: (id, cloudId) => {
+      const playlist = playlists.get(id)
+      if (!playlist) return
+      playlist.cloudId = cloudId
+      if (cloudId === null) {
+        playlist.status = null
+        playlist.error = null
+      }
+    },
+    setPlaylistStatus: (id, value, error) => {
+      const playlist = playlists.get(id)
+      if (playlist) {
+        playlist.status = value
+        playlist.error = error
+      }
+    },
+    listPlaylistStatuses: () =>
+      [...playlists.entries()]
+        .filter(([, playlist]) => playlist.cloudId !== null)
+        .map(([playlistId, playlist]) => ({
+          playlistId,
+          status: playlist.status,
+          error: playlist.error,
+        })),
+    listPendingPlaylistIds: () =>
+      [...playlists.entries()]
+        .filter(
+          ([, playlist]) =>
+            playlist.cloudId !== null &&
+            (playlist.status === 'queued' || playlist.status === 'uploading'),
+        )
+        .map(([id]) => id),
+    listSyncedPlaylistIdsWithTrack: (trackId) =>
+      [...playlists.entries()]
+        .filter(
+          ([, playlist]) =>
+            playlist.cloudId !== null && playlist.trackIds.includes(trackId),
+        )
+        .map(([id]) => id),
     clearCloudState: () => {
       status.clear()
       pins.clear()
+      for (const playlist of playlists.values()) {
+        playlist.cloudId = null
+        playlist.status = null
+        playlist.error = null
+      }
     },
   }
 
-  return { repository, tracks, status, pins }
+  return { repository, tracks, status, pins, playlists }
 }
 
 function createFakeClient() {
   return {
-    putTrack: vi.fn(async () => ({})),
+    putTrack: vi.fn(async (_id: string, _input: unknown) => ({})),
     requestUpload: vi.fn(async (_id: string, body: { kind: string }) => ({
       url: `https://storage/${body.kind}`,
       method: 'PUT',
@@ -90,19 +183,32 @@ function createFakeClient() {
     })),
     uploadToSignedUrl: vi.fn(async () => {}),
     completeUpload: vi.fn(async () => ({})),
-    deleteTrack: vi.fn(async () => {}),
+    deleteTrack: vi.fn(async (_id: string) => {}),
+    putPlaylist: vi.fn(
+      async (
+        _id: string,
+        _input: { name: string; trackIds: Array<string> },
+      ) => ({}),
+    ),
+    deletePlaylist: vi.fn(async (_id: string) => {}),
   }
 }
 
 function setup(
   rows: Array<TrackForUpload>,
-  options: { connected?: boolean } = {},
+  options: {
+    connected?: boolean
+    playlists?: Record<number, Partial<MemoryPlaylist>>
+  } = {},
 ) {
-  const memory = createMemoryRepository(rows)
+  const memory = createMemoryRepository(rows, options.playlists)
   const client = createFakeClient()
   const events: Array<CloudTrackStatus> = []
+  const playlistEvents: Array<CloudPlaylistStatus> = []
   const transcode = vi.fn(async () => {})
-  const hashFile = vi.fn(async () => HASH)
+  const hashFile = vi.fn(async (path: string) =>
+    hashOf(Number(path.replace(/\D/g, ''))),
+  )
   const removeFile = vi.fn(async () => {})
   const service = createCloudSyncService({
     repository: memory.repository,
@@ -116,12 +222,34 @@ function setup(
     readFile: async () => new Uint8Array([1, 2, 3]),
     removeFile,
     notify: (event) => events.push(event),
+    notifyPlaylist: (event) => playlistEvents.push(event),
+    randomUUID: () => 'uuid-1',
     now: () => 1000,
   })
-  return { ...memory, client, events, transcode, hashFile, removeFile, service }
+  return {
+    ...memory,
+    client,
+    events,
+    playlistEvents,
+    transcode,
+    hashFile,
+    removeFile,
+    service,
+  }
 }
 
-describe('cloud sync service', () => {
+// Deixa a fila começar a tarefa atual (pra simular algo "durante o envio")
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function deferred() {
+  let release: () => void = () => {}
+  const promise = new Promise<object>((resolve) => {
+    release = () => resolve({})
+  })
+  return { promise, release: () => release() }
+}
+
+describe('cloud sync service: faixas', () => {
   it('uploads a track end to end: hash, metadata, compression, upload, confirmation', async () => {
     const { service, client, events, transcode, removeFile, status, tracks } =
       setup([makeTrack(1)])
@@ -253,6 +381,8 @@ describe('cloud sync service', () => {
       readFile: async () => new Uint8Array([1]),
       removeFile: async () => {},
       notify: () => {},
+      notifyPlaylist: () => {},
+      randomUUID: () => 'uuid-2',
       now: () => 1,
     })
     await service.resume()
@@ -277,19 +407,14 @@ describe('cloud sync service', () => {
 
   it('drops a queued track from the queue when removed before upload', async () => {
     const { service, client, status } = setup([makeTrack(1), makeTrack(2)])
-    let release: () => void = () => {}
-    client.putTrack.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = () => resolve({})
-        }),
-    )
+    const gate = deferred()
+    client.putTrack.mockImplementationOnce(() => gate.promise)
 
     service.enqueueTrack(1)
     service.enqueueTrack(2)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
     await service.removeTrack(2)
-    release()
+    gate.release()
     await service.whenIdle()
 
     expect(status.get(2)?.status).toBeNull()
@@ -298,18 +423,13 @@ describe('cloud sync service', () => {
 
   it('undoes an upload that was removed while in flight', async () => {
     const { service, client, status } = setup([makeTrack(1)])
-    let release: () => void = () => {}
-    client.putTrack.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = () => resolve({})
-        }),
-    )
+    const gate = deferred()
+    client.putTrack.mockImplementationOnce(() => gate.promise)
 
     service.enqueueTrack(1)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
     await service.removeTrack(1)
-    release()
+    gate.release()
     await service.whenIdle()
 
     expect(client.deleteTrack).toHaveBeenCalledWith(HASH)
@@ -327,5 +447,209 @@ describe('cloud sync service', () => {
     await service.removeTrack(1)
 
     expect(status.get(1)?.status).toBeNull()
+  })
+})
+
+describe('cloud sync service: playlists', () => {
+  const threeTracks = () => [makeTrack(1), makeTrack(2), makeTrack(3)]
+
+  it('syncs a playlist: manifest first with the hashes in order, then every track', async () => {
+    const { service, client, playlists, pins, status } = setup(threeTracks(), {
+      playlists: { 7: { name: 'Trance', trackIds: [3, 1, 2] } },
+    })
+
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    expect(playlists.get(7)?.cloudId).toBe('uuid-1')
+    expect(client.putPlaylist).toHaveBeenCalledWith('uuid-1', {
+      name: 'Trance',
+      trackIds: [hashOf(3), hashOf(1), hashOf(2)],
+    })
+    // Manifesto antes do primeiro envio de faixa
+    expect(client.putPlaylist.mock.invocationCallOrder[0]).toBeLessThan(
+      client.putTrack.mock.invocationCallOrder[0],
+    )
+    expect(client.putTrack).toHaveBeenCalledTimes(3)
+    expect(playlists.get(7)?.status).toBe('synced')
+    expect([...pins].sort()).toEqual([
+      '1:playlist:7',
+      '2:playlist:7',
+      '3:playlist:7',
+    ])
+    expect(status.get(2)?.status).toBe('synced')
+  })
+
+  it('a change jumps ahead of the pending track uploads', async () => {
+    const { service, client, playlists } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2, 3] } },
+    })
+    const gate = deferred()
+    client.putTrack.mockImplementationOnce(() => gate.promise)
+
+    service.syncPlaylist(7)
+    await tick()
+    await tick()
+    // Faixa 1 enviando, 2 e 3 na fila; a playlist é reordenada
+    playlists.get(7)?.trackIds.reverse()
+    service.onPlaylistChanged(7)
+    gate.release()
+    await service.whenIdle()
+
+    expect(client.putPlaylist).toHaveBeenCalledTimes(2)
+    expect(client.putPlaylist.mock.calls[1][1].trackIds).toEqual([
+      hashOf(3),
+      hashOf(2),
+      hashOf(1),
+    ])
+    // O segundo manifesto saiu antes da faixa 2
+    const secondManifest = client.putPlaylist.mock.invocationCallOrder[1]
+    const secondTrack = client.putTrack.mock.invocationCallOrder[1]
+    expect(secondManifest).toBeLessThan(secondTrack)
+  })
+
+  it('follows tracks added and removed while synced', async () => {
+    const { service, client, pins } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1] } },
+    })
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    service.onTrackAddedToPlaylist(7, 2)
+    await service.whenIdle()
+    expect(pins.has('2:playlist:7')).toBe(true)
+    expect(client.putTrack).toHaveBeenCalledWith(hashOf(2), expect.anything())
+
+    await service.onTrackRemovedFromPlaylist(7, 2)
+    await service.whenIdle()
+    expect(pins.has('2:playlist:7')).toBe(false)
+    expect(client.deleteTrack).toHaveBeenCalledWith(hashOf(2))
+  })
+
+  it('ignores changes to playlists that are not synced', async () => {
+    const { service, client } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1] } },
+    })
+
+    service.onTrackAddedToPlaylist(7, 2)
+    service.onPlaylistChanged(7)
+    await service.onTrackRemovedFromPlaylist(7, 1)
+    await service.whenIdle()
+
+    expect(client.putPlaylist).not.toHaveBeenCalled()
+    expect(client.putTrack).not.toHaveBeenCalled()
+  })
+
+  it('keeps a track that another reason still holds when the playlist stops syncing', async () => {
+    const { service, client, playlists } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] }, 8: { trackIds: [2] } },
+    })
+    service.enqueueTrack(1) // envio manual também
+    service.syncPlaylist(7)
+    service.syncPlaylist(8)
+    await service.whenIdle()
+
+    await service.unsyncPlaylist(7)
+    await service.whenIdle()
+
+    expect(client.deletePlaylist).toHaveBeenCalledWith('uuid-1')
+    // 1 continua (envio manual), 2 continua (playlist 8)
+    expect(client.deleteTrack).not.toHaveBeenCalled()
+    expect(playlists.get(7)?.cloudId).toBeNull()
+  })
+
+  it('deleting a synced playlist deletes it in the cloud and releases its tracks', async () => {
+    const { service, client } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    const snapshot = service.snapshotPlaylist(7)
+    expect(snapshot).toEqual({ cloudId: 'uuid-1', trackIds: [1, 2] })
+    await service.onPlaylistDeleted(7, snapshot as NonNullable<typeof snapshot>)
+    await service.whenIdle()
+
+    expect(client.deletePlaylist).toHaveBeenCalledWith('uuid-1')
+    expect(client.deleteTrack).toHaveBeenCalledTimes(2)
+  })
+
+  it('a track deleted from the library leaves the cloud and its playlists are resent', async () => {
+    const { service, client, tracks, playlists } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    const snapshot = service.snapshotTrack(2)
+    // Simula o delete local com cascade
+    tracks.delete(2)
+    const playlist = playlists.get(7)
+    if (playlist) playlist.trackIds = [1]
+    service.onTrackDeleted(snapshot)
+    await service.whenIdle()
+
+    expect(client.deleteTrack).toHaveBeenCalledWith(hashOf(2))
+    expect(client.putPlaylist).toHaveBeenLastCalledWith('uuid-1', {
+      name: 'Playlist 7',
+      trackIds: [HASH],
+    })
+  })
+
+  it('leaves out tracks whose file cannot be read instead of failing the playlist', async () => {
+    const { service, client, hashFile, playlists } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+    hashFile.mockImplementation(async (path: string) => {
+      if (path.includes('2')) throw new Error('ENOENT')
+      return HASH
+    })
+
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    expect(client.putPlaylist).toHaveBeenCalledWith('uuid-1', {
+      name: 'Playlist 7',
+      trackIds: [HASH],
+    })
+    expect(playlists.get(7)?.status).toBe('synced')
+  })
+
+  it('marks the playlist as error when the manifest upload fails', async () => {
+    const { service, client, playlists, playlistEvents } = setup(
+      threeTracks(),
+      {
+        playlists: { 7: { trackIds: [1] } },
+      },
+    )
+    client.putPlaylist.mockRejectedValueOnce(new Error('offline'))
+
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    expect(playlists.get(7)).toMatchObject({
+      status: 'error',
+      error: 'offline',
+    })
+    expect(playlistEvents.at(-1)).toEqual({
+      playlistId: 7,
+      status: 'error',
+      error: 'offline',
+    })
+  })
+
+  it('resumes a pending playlist after reopening the app', async () => {
+    const { service, client } = setup(threeTracks(), {
+      playlists: { 7: { cloudId: 'uuid-9', status: 'queued', trackIds: [1] } },
+    })
+
+    await service.resume()
+    await service.whenIdle()
+
+    expect(client.putPlaylist).toHaveBeenCalledWith('uuid-9', expect.anything())
+  })
+
+  it('reuses the playlist pin helper format', () => {
+    expect(playlistPin(7)).toBe('playlist:7')
   })
 })
