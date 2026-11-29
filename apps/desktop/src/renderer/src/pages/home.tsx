@@ -3,21 +3,25 @@ import { TrackCard } from '@renderer/components/track-card'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { LibraryTrack } from '../../../shared/library'
+import { getGreeting } from '../greeting'
 import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { getPlaylistColor } from '../playlist-color'
 import { usePlaylists } from '../playlist-context'
+import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
 
 const RECENTLY_PLAYED_LIMIT = 10
 
 export function HomePage() {
-  const { playlists, addTrackToPlaylist } = usePlaylists()
-  const { toggleLiked } = useLibrary()
+  const { playlists } = usePlaylists()
+  const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
+  const { toggleLiked, subscribeLikedChange } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
   const [search, setSearch] = useState('')
 
   const [recentlyPlayed, setRecentlyPlayed] = useState<Array<LibraryTrack>>([])
   const [isLoadingRecentlyPlayed, setIsLoadingRecentlyPlayed] = useState(true)
+  const [userName, setUserName] = useState<string | null>(null)
 
   useEffect(() => {
     window.api.library
@@ -27,16 +31,31 @@ export function HomePage() {
       .finally(() => setIsLoadingRecentlyPlayed(false))
   }, [])
 
-  const handleToggleLike = async (trackId: number) => {
-    const result = await toggleLiked(trackId)
+  useEffect(() => {
+    window.api.system
+      .getUserName()
+      .then(setUserName)
+      .catch(() => {})
+  }, [])
 
-    if (result) {
-      setRecentlyPlayed((current) =>
-        current.map((track) =>
-          track.id === trackId ? { ...track, likedAt: result.likedAt } : track,
-        ),
-      )
-    }
+  const greeting = getGreeting(new Date().getHours())
+  const title = userName ? `${greeting}, ${userName}` : greeting
+
+  // Cobre likes feitos aqui e em qualquer outro lugar (ex.: coração do Player)
+  useEffect(
+    () =>
+      subscribeLikedChange(({ id, likedAt }) => {
+        setRecentlyPlayed((current) =>
+          current.map((track) =>
+            track.id === id ? { ...track, likedAt } : track,
+          ),
+        )
+      }),
+    [subscribeLikedChange],
+  )
+
+  const handleToggleLike = async (trackId: number) => {
+    await toggleLiked(trackId)
   }
 
   const recentPlaylists = [...playlists].sort(
@@ -52,6 +71,7 @@ export function HomePage() {
   return (
     <>
       <Header
+        title={title}
         searchValue={search}
         onSearchChange={setSearch}
         searchPlaceholder="Buscar playlist"
@@ -130,7 +150,7 @@ export function HomePage() {
             ) : null}
 
             {!isLoadingRecentlyPlayed && recentlyPlayed.length > 0 ? (
-              <div>
+              <div className="space-y-px">
                 {recentlyPlayed.map((track, index) => (
                   <TrackCard
                     key={track.id}
@@ -149,26 +169,7 @@ export function HomePage() {
                     onToggleLike={() => {
                       void handleToggleLike(track.id)
                     }}
-                    menuItems={[
-                      {
-                        key: 'add-to-playlist',
-                        label: 'Adicionar à playlist',
-                        items:
-                          playlists.length > 0
-                            ? playlists.map((playlist) => ({
-                                key: `playlist-${playlist.id}`,
-                                label: playlist.name,
-                                onSelect: () =>
-                                  addTrackToPlaylist(playlist.id, track.id),
-                              }))
-                            : [
-                                {
-                                  key: 'no-playlists',
-                                  label: 'Nenhuma playlist ainda',
-                                },
-                              ],
-                      },
-                    ]}
+                    menuItems={[buildAddToPlaylistItem(track.id)]}
                   />
                 ))}
               </div>

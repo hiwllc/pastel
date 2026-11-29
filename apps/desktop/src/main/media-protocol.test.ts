@@ -10,11 +10,15 @@ function createRepository(
   return {
     list: vi.fn(() => ({ tracks: [], total: 0 })),
     findById,
+    findCoverById: vi.fn(() => undefined),
+    findTrackById: vi.fn(() => undefined),
     upsert: vi.fn(),
     deleteById: vi.fn(() => 0),
     toggleLiked: vi.fn(() => ({ likedAt: null })),
     recordPlay: vi.fn(),
     listRecentlyPlayed: vi.fn(() => []),
+    listGenres: vi.fn(() => []),
+    listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }
 }

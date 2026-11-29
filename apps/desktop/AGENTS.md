@@ -8,17 +8,18 @@ Player/gerenciador de músicas **local**, construído com **Electron + TypeScrip
 
 Funcionalidades centrais:
 - Importação e indexação de biblioteca musical local (MP3, WAV, FLAC etc.)
-- Detecção de BPM e tonalidade (notação **Camelot**)
-- Playlists com **hot cues por playlist** (não por faixa global)
-- Exportação de playlists em XML compatível com **Rekordbox**
-- Player de áudio com waveform e controles estilo DJ
+- Playlists (criar, renomear, excluir, adicionar/remover/reordenar faixas)
+- Favoritar faixas
+- Player de áudio com waveform (play/pause/seek/volume/skip)
+
+> Funcionalidades voltadas a DJ (detecção de BPM/tonalidade Camelot, hot cues por playlist, exportação Rekordbox) foram despriorizadas por enquanto — ver `ROADMAP.md` pro status atual de cada item ("não planejado por enquanto"). O conhecimento de domínio abaixo é mantido como referência técnica caso esses itens voltem a ser priorizados.
 
 ## Stack técnica
 
 - **Electron** (via `electron-vite`) — shell desktop, IPC entre processo `main` e `renderer`
 - **TypeScript** — modo `strict` em todo o projeto
 - **React + Vite** — UI do renderer
-- **essentia.js** (WASM) — detecção de BPM e tonalidade (Camelot), roda no renderer/worker sem binário nativo por plataforma
+- **essentia.js** (WASM) — instalado desde o scaffold inicial pra detecção de BPM/tonalidade (Camelot), mas ainda não usado em código nenhum (feature despriorizada por enquanto, ver nota acima)
 - **better-sqlite3 + Drizzle ORM** — persistência local da biblioteca (mesmo padrão de schema/queries usado no projeto Next.js, só troca o driver pra SQLite)
 - **Biome** — lint + format
 - Gerenciador de pacotes: **pnpm**

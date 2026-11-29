@@ -1,3 +1,4 @@
+import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import {
@@ -15,17 +16,25 @@ import {
 import icon from '../../resources/icon.png?asset'
 import trayIconColor from '../../resources/trayIcon.png?asset'
 import trayIconTemplate from '../../resources/trayIconTemplate.png?asset'
+import { COVER_PROTOCOL_SCHEME } from '../shared/cover'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
-import type { LibraryListParams } from '../shared/library'
+import type {
+  LibraryListParams,
+  LibraryRecommendParams,
+} from '../shared/library'
 import {
   MEDIA_PROTOCOL_SCHEME,
   type PlayerTrayCommand,
   type TrayPlayerState,
 } from '../shared/player'
+import { createCoverProtocolHandler } from './cover-protocol'
 import { initializeDatabase } from './database'
 import { createIpcHandlers } from './ipc-handlers'
-import { createLibraryRepository } from './library-repository'
+import {
+  createLibraryRepository,
+  type LibraryRepository,
+} from './library-repository'
 import { createLibraryScanner } from './library-scanner'
 import { createMediaProtocolHandler } from './media-protocol'
 import { createPlaylistRepository } from './playlist-repository'
@@ -36,8 +45,10 @@ app.setName('Pastelplay')
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+let libraryRepository: LibraryRepository | null = null
 let trayPlayerState: TrayPlayerState = {
   currentTrackTitle: null,
+  currentTrackId: null,
   isPlaying: false,
 }
 
@@ -50,6 +61,15 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       corsEnabled: true,
       stream: true,
+    },
+  },
+  {
+    scheme: COVER_PROTOCOL_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
     },
   },
 ])
@@ -103,12 +123,17 @@ app.whenReady().then(() => {
 
   const database = initializeDatabase()
   const repository = createLibraryRepository(database)
+  libraryRepository = repository
   const playlistRepository = createPlaylistRepository(database)
   const scanLibrary = createLibraryScanner({ repository })
 
   protocol.handle(
     MEDIA_PROTOCOL_SCHEME,
     createMediaProtocolHandler({ repository }),
+  )
+  protocol.handle(
+    COVER_PROTOCOL_SCHEME,
+    createCoverProtocolHandler({ repository }),
   )
   const ipcHandlers = createIpcHandlers({
     repository,
@@ -118,9 +143,9 @@ app.whenReady().then(() => {
       const result = await dialog.showMessageBox({
         type: 'warning',
         title: 'Resetar aplicativo',
-        message: 'Remover todas as músicas indexadas?',
+        message: 'Remover todas as músicas indexadas e playlists?',
         detail:
-          'Os arquivos de áudio originais não serão apagados. Apenas os dados salvos no Pastel serão removidos.',
+          'Os arquivos de áudio originais não serão apagados. Apenas os dados salvos no Pastel (biblioteca, favoritos e playlists) serão removidos.',
         buttons: ['Cancelar', 'Resetar aplicativo'],
         cancelId: 0,
         defaultId: 0,
@@ -137,6 +162,7 @@ app.whenReady().then(() => {
 
       return result.canceled ? null : (result.filePaths[0] ?? null)
     },
+    getUserName: () => userInfo().username,
   })
 
   app.on('browser-window-created', (_, window) => {
@@ -144,9 +170,13 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle(IPC_CHANNELS.ping, ipcHandlers.ping)
+  ipcMain.handle(IPC_CHANNELS.systemGetUserName, ipcHandlers.getUserName)
   ipcMain.handle(
     IPC_CHANNELS.libraryList,
     (_event, params: LibraryListParams) => ipcHandlers.listLibrary(params),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryGetTrack, (_event, id: number) =>
+    ipcHandlers.getTrack(id),
   )
   ipcMain.handle(IPC_CHANNELS.libraryReset, ipcHandlers.resetLibrary)
   ipcMain.handle(IPC_CHANNELS.libraryScan, (event) =>
@@ -168,6 +198,12 @@ app.whenReady().then(() => {
   ipcMain.handle(
     IPC_CHANNELS.libraryListRecentlyPlayed,
     (_event, limit: number) => ipcHandlers.listRecentlyPlayed(limit),
+  )
+  ipcMain.handle(IPC_CHANNELS.libraryListGenres, () => ipcHandlers.listGenres())
+  ipcMain.handle(
+    IPC_CHANNELS.libraryRecommendNext,
+    (_event, params: LibraryRecommendParams) =>
+      ipcHandlers.recommendNext(params),
   )
   ipcMain.handle(IPC_CHANNELS.playlistList, () => ipcHandlers.listPlaylists())
   ipcMain.handle(IPC_CHANNELS.playlistCreate, (_event, name: string) =>
@@ -317,21 +353,41 @@ function createTray(): void {
   updateTrayMenu()
 }
 
+function getTrayTrackIcon() {
+  if (!libraryRepository || trayPlayerState.currentTrackId === null) {
+    return undefined
+  }
+
+  const cover = libraryRepository.findCoverById(trayPlayerState.currentTrackId)
+
+  if (!cover?.coverData || !cover.coverMimeType) {
+    return undefined
+  }
+
+  const image = nativeImage.createFromBuffer(cover.coverData)
+
+  return image.isEmpty() ? undefined : image.resize({ width: 16, height: 16 })
+}
+
 function updateTrayMenu(): void {
   if (!tray) {
     return
   }
 
-  const template = buildTrayMenuTemplate(trayPlayerState, {
-    onTogglePlay: () => sendPlayerCommand('togglePlay'),
-    onNext: () => sendPlayerCommand('skipNext'),
-    onPrevious: () => sendPlayerCommand('skipPrevious'),
-    onShowWindow: () => mainWindow?.show(),
-    onQuit: () => {
-      isQuitting = true
-      app.quit()
+  const template = buildTrayMenuTemplate(
+    trayPlayerState,
+    {
+      onTogglePlay: () => sendPlayerCommand('togglePlay'),
+      onNext: () => sendPlayerCommand('skipNext'),
+      onPrevious: () => sendPlayerCommand('skipPrevious'),
+      onShowWindow: () => mainWindow?.show(),
+      onQuit: () => {
+        isQuitting = true
+        app.quit()
+      },
     },
-  })
+    getTrayTrackIcon(),
+  )
 
   tray.setContextMenu(Menu.buildFromTemplate(template))
 }

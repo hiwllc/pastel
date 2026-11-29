@@ -1,17 +1,23 @@
 import type {
   LibraryListParams,
+  LibraryRecommendParams,
   LibraryResetResult,
   LibraryScanProgress,
   LibraryScanResult,
+  LibraryTrack,
 } from '../shared/library'
 import type { LibraryRepository } from './library-repository'
 import type { PlaylistRepository } from './playlist-repository'
+import { pickRecommendation } from './recommendation'
 
 type IpcHandlerDependencies = {
   repository: LibraryRepository
   playlistRepository: PlaylistRepository
   chooseLibraryDirectory: () => Promise<string | null>
   confirmLibraryReset: () => Promise<boolean>
+  getUserName: () => string
+  random?: () => number
+  now?: () => number
   scanLibrary: (
     directory: string,
     onProgress?: (progress: LibraryScanProgress) => void,
@@ -23,11 +29,17 @@ export function createIpcHandlers({
   playlistRepository,
   chooseLibraryDirectory,
   confirmLibraryReset,
+  getUserName,
   scanLibrary,
+  random = Math.random,
+  now = Date.now,
 }: IpcHandlerDependencies) {
   return {
     ping: (): 'pong' => 'pong',
+    getUserName: (): string => getUserName(),
     listLibrary: (params: LibraryListParams) => repository.list(params),
+    getTrack: (id: number): LibraryTrack | null =>
+      repository.findTrackById(id) ?? null,
     resetLibrary: async (): Promise<LibraryResetResult> => {
       const confirmed = await confirmLibraryReset()
 
@@ -35,9 +47,12 @@ export function createIpcHandlers({
         return { confirmed: false, deleted: 0 }
       }
 
+      const deleted = repository.deleteAll()
+      playlistRepository.deleteAll()
+
       return {
         confirmed: true,
-        deleted: repository.deleteAll(),
+        deleted,
       }
     },
     scanLibrary: async (
@@ -51,6 +66,7 @@ export function createIpcHandlers({
           discovered: 0,
           indexed: 0,
           failed: 0,
+          failedPaths: [],
           cancelled: true,
         }
       }
@@ -63,6 +79,21 @@ export function createIpcHandlers({
     toggleLiked: (id: number) => repository.toggleLiked(id),
     recordPlay: (id: number) => repository.recordPlay(id),
     listRecentlyPlayed: (limit: number) => repository.listRecentlyPlayed(limit),
+    listGenres: () => repository.listGenres(),
+    recommendNext: ({
+      seedTrackIds,
+      excludeTrackIds,
+    }: LibraryRecommendParams): LibraryTrack | null => {
+      const id = pickRecommendation({
+        candidates: repository.listRecommendationCandidates(),
+        seedTrackIds,
+        excludeTrackIds,
+        now: now(),
+        random,
+      })
+
+      return id === null ? null : (repository.findTrackById(id) ?? null)
+    },
     listPlaylists: () => playlistRepository.list(),
     createPlaylist: (name: string) => playlistRepository.create(name),
     renamePlaylist: (id: number, name: string) =>

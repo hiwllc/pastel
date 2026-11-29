@@ -1,13 +1,16 @@
 import { and, asc, count, desc, eq, isNotNull, like, or } from 'drizzle-orm'
+import { buildCoverUrl } from '../shared/cover'
 import type {
+  LibraryGenre,
   LibraryListParams,
   LibraryListResult,
   LibraryToggleLikedResult,
   LibraryTrack,
 } from '../shared/library'
-import { buildCoverUrl } from './cover-url'
 import type { AppDatabase } from './database'
 import { tracks } from './database/schema'
+import { countGenres, GENRE_SEPARATOR } from './genre'
+import type { RecommendationCandidate } from './recommendation'
 
 export type TrackUpsert = Omit<
   LibraryTrack,
@@ -16,22 +19,60 @@ export type TrackUpsert = Omit<
   coverData: Buffer | null
 }
 
+const TRACK_COLUMNS_WITHOUT_COVER_DATA = {
+  id: tracks.id,
+  path: tracks.path,
+  title: tracks.title,
+  artist: tracks.artist,
+  album: tracks.album,
+  genre: tracks.genre,
+  likedAt: tracks.likedAt,
+  lastPlayedAt: tracks.lastPlayedAt,
+  coverMimeType: tracks.coverMimeType,
+  duration: tracks.duration,
+  format: tracks.format,
+  fileSize: tracks.fileSize,
+  modifiedAt: tracks.modifiedAt,
+  createdAt: tracks.createdAt,
+  updatedAt: tracks.updatedAt,
+}
+
 export type LibraryRepository = {
   list: (params: LibraryListParams) => LibraryListResult
   findById: (id: number) => { path: string } | undefined
+  findTrackById: (id: number) => LibraryTrack | undefined
+  findCoverById: (
+    id: number,
+  ) => { coverData: Buffer | null; coverMimeType: string | null } | undefined
   upsert: (track: TrackUpsert) => void
   deleteById: (id: number) => number
   deleteAll: () => number
   toggleLiked: (id: number) => LibraryToggleLikedResult
   recordPlay: (id: number) => void
   listRecentlyPlayed: (limit: number) => Array<LibraryTrack>
+  listGenres: () => Array<LibraryGenre>
+  listRecommendationCandidates: () => Array<RecommendationCandidate>
+}
+
+// Bate com um gênero inteiro dentro da coluna (que guarda vários separados por
+// "; "), sem pegar substring: "House" não casa com "Bass House". LIKE sem curinga
+// faz a comparação exata sem diferenciar maiúsculas (ASCII), igual countGenres
+function matchesGenre(genre: string) {
+  const separator = GENRE_SEPARATOR
+
+  return or(
+    like(tracks.genre, genre),
+    like(tracks.genre, `${genre}${separator.trimEnd()}%`),
+    like(tracks.genre, `%${separator}${genre}`),
+    like(tracks.genre, `%${separator}${genre}${separator.trimEnd()}%`),
+  )
 }
 
 export function createLibraryRepository(
   database: AppDatabase,
 ): LibraryRepository {
   return {
-    list: ({ limit, offset, search, onlyLiked }) => {
+    list: ({ limit, offset, search, onlyLiked, genre }) => {
       const conditions = [
         search
           ? or(
@@ -40,12 +81,13 @@ export function createLibraryRepository(
             )
           : undefined,
         onlyLiked ? isNotNull(tracks.likedAt) : undefined,
+        genre ? matchesGenre(genre) : undefined,
       ].filter((condition) => condition !== undefined)
       const whereCondition =
         conditions.length > 0 ? and(...conditions) : undefined
 
       const rows = database
-        .select()
+        .select(TRACK_COLUMNS_WITHOUT_COVER_DATA)
         .from(tracks)
         .where(whereCondition)
         .orderBy(asc(tracks.title))
@@ -60,15 +102,40 @@ export function createLibraryRepository(
 
       return {
         total: row?.total ?? 0,
-        tracks: rows.map(({ coverData, ...track }) => ({
+        tracks: rows.map((track) => ({
           ...track,
-          coverUrl: buildCoverUrl(coverData, track.coverMimeType),
+          coverUrl: track.coverMimeType ? buildCoverUrl(track.id) : null,
         })),
       }
     },
     findById: (id) =>
       database
         .select({ path: tracks.path })
+        .from(tracks)
+        .where(eq(tracks.id, id))
+        .get(),
+    findTrackById: (id) => {
+      const row = database
+        .select(TRACK_COLUMNS_WITHOUT_COVER_DATA)
+        .from(tracks)
+        .where(eq(tracks.id, id))
+        .get()
+
+      if (!row) {
+        return undefined
+      }
+
+      return {
+        ...row,
+        coverUrl: row.coverMimeType ? buildCoverUrl(row.id) : null,
+      }
+    },
+    findCoverById: (id) =>
+      database
+        .select({
+          coverData: tracks.coverData,
+          coverMimeType: tracks.coverMimeType,
+        })
         .from(tracks)
         .where(eq(tracks.id, id))
         .get(),
@@ -103,18 +170,36 @@ export function createLibraryRepository(
     },
     listRecentlyPlayed: (limit) => {
       const rows = database
-        .select()
+        .select(TRACK_COLUMNS_WITHOUT_COVER_DATA)
         .from(tracks)
         .where(isNotNull(tracks.lastPlayedAt))
         .orderBy(desc(tracks.lastPlayedAt))
         .limit(limit)
         .all()
 
-      return rows.map(({ coverData, ...track }) => ({
+      return rows.map((track) => ({
         ...track,
-        coverUrl: buildCoverUrl(coverData, track.coverMimeType),
+        coverUrl: track.coverMimeType ? buildCoverUrl(track.id) : null,
       }))
     },
+    listGenres: () =>
+      countGenres(
+        database
+          .select({ genre: tracks.genre })
+          .from(tracks)
+          .where(isNotNull(tracks.genre))
+          .all(),
+      ),
+    listRecommendationCandidates: () =>
+      database
+        .select({
+          id: tracks.id,
+          artist: tracks.artist,
+          genre: tracks.genre,
+          lastPlayedAt: tracks.lastPlayedAt,
+        })
+        .from(tracks)
+        .all(),
     upsert: (track) => {
       const now = Date.now()
 

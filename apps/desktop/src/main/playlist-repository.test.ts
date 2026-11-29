@@ -144,7 +144,6 @@ describe('playlist repository', () => {
       artist: 'Artist',
       album: null,
       genre: null,
-      coverData: null,
       coverMimeType: null,
       duration: 1000,
       format: 'MPEG',
@@ -162,12 +161,51 @@ describe('playlist repository', () => {
     const database = { select } as unknown as AppDatabase
     const repository = createPlaylistRepository(database)
 
-    const { coverData: _coverData, ...trackWithoutCover } = row
-
-    expect(repository.getTracks(1)).toEqual([
-      { ...trackWithoutCover, coverUrl: null },
-    ])
+    expect(repository.getTracks(1)).toEqual([{ ...row, coverUrl: null }])
     expect(from).toHaveBeenCalledWith(playlistTracks)
     expect(innerJoin).toHaveBeenCalledWith(tracks, expect.anything())
+    expect(select).not.toHaveBeenCalledWith(
+      expect.objectContaining({ coverData: expect.anything() }),
+    )
+  })
+
+  it('builds an on-demand pastel-cover:// URL for playlist tracks that have a cover', () => {
+    const row = {
+      id: 7,
+      path: '/music/track.mp3',
+      title: 'Track',
+      artist: 'Artist',
+      album: null,
+      genre: null,
+      coverMimeType: 'image/jpeg',
+      duration: 1000,
+      format: 'MPEG',
+      fileSize: 10,
+      modifiedAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const all = vi.fn(() => [row])
+    const orderBy = vi.fn(() => ({ all }))
+    const where = vi.fn(() => ({ orderBy }))
+    const innerJoin = vi.fn(() => ({ where }))
+    const from = vi.fn(() => ({ innerJoin }))
+    const select = vi.fn(() => ({ from }))
+    const database = { select } as unknown as AppDatabase
+    const repository = createPlaylistRepository(database)
+
+    expect(repository.getTracks(1)).toEqual([
+      { ...row, coverUrl: 'pastel-cover://track/7' },
+    ])
+  })
+
+  it('deletes all playlists (junction rows are cleaned up by the FK cascade)', () => {
+    const run = vi.fn(() => ({ changes: 3 }))
+    const deleteFrom = vi.fn(() => ({ run }))
+    const database = { delete: deleteFrom } as unknown as AppDatabase
+    const repository = createPlaylistRepository(database)
+
+    expect(repository.deleteAll()).toBe(3)
+    expect(deleteFrom).toHaveBeenCalledWith(playlists)
   })
 })

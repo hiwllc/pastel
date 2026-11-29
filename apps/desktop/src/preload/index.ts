@@ -7,6 +7,7 @@ const api: AppApi = {
   ping: () => ipcRenderer.invoke(IPC_CHANNELS.ping),
   library: {
     list: (params) => ipcRenderer.invoke(IPC_CHANNELS.libraryList, params),
+    getTrack: (id) => ipcRenderer.invoke(IPC_CHANNELS.libraryGetTrack, id),
     reset: () => ipcRenderer.invoke(IPC_CHANNELS.libraryReset),
     scan: () => ipcRenderer.invoke(IPC_CHANNELS.libraryScan),
     onScanProgress: (callback) => {
@@ -27,6 +28,9 @@ const api: AppApi = {
     recordPlay: (id) => ipcRenderer.invoke(IPC_CHANNELS.libraryRecordPlay, id),
     listRecentlyPlayed: (limit) =>
       ipcRenderer.invoke(IPC_CHANNELS.libraryListRecentlyPlayed, limit),
+    listGenres: () => ipcRenderer.invoke(IPC_CHANNELS.libraryListGenres),
+    recommendNext: (params) =>
+      ipcRenderer.invoke(IPC_CHANNELS.libraryRecommendNext, params),
   },
   playlist: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.playlistList),
@@ -59,6 +63,9 @@ const api: AppApi = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.playerCommand, listener)
     },
+  },
+  system: {
+    getUserName: () => ipcRenderer.invoke(IPC_CHANNELS.systemGetUserName),
   },
 }
 

@@ -22,6 +22,19 @@ export type LibraryListParams = {
   offset: number
   search?: string
   onlyLiked?: boolean
+  genre?: string
+}
+
+export type LibraryGenre = {
+  name: string
+  count: number
+}
+
+export type LibraryRecommendParams = {
+  // Faixas que guiam a recomendação (as últimas tocadas na sessão)
+  seedTrackIds: Array<number>
+  // Faixas que não podem ser recomendadas (já tocadas na sessão, fila atual)
+  excludeTrackIds: Array<number>
 }
 
 export type LibraryListResult = {
@@ -34,6 +47,7 @@ export type LibraryScanResult = {
   discovered: number
   indexed: number
   failed: number
+  failedPaths: Array<string>
   cancelled: boolean
 }
 

@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react'
 import type {
+  LibraryGenre,
   LibraryScanProgress,
   LibraryToggleLikedResult,
   LibraryTrack,
@@ -30,13 +31,26 @@ type LibraryContextValue = {
   scanProgress: LibraryScanProgress | null
   search: string
   setSearch: (value: string) => void
+  // Gênero selecionado no filtro da Biblioteca (null = todos)
+  genre: string | null
+  setGenre: (value: string | null) => void
+  genres: Array<LibraryGenre>
   error: string | null
+  scanFailedPaths: Array<string>
   loadMore: () => Promise<void>
   scan: () => Promise<void>
   reset: () => Promise<void>
   deleteTrack: (id: number) => Promise<void>
   toggleLiked: (id: number) => Promise<LibraryToggleLikedResult | null>
+  subscribeLikedChange: (listener: LikedChangeListener) => () => void
 }
+
+export type LikedChange = {
+  id: number
+  likedAt: number | null
+}
+
+type LikedChangeListener = (change: LikedChange) => void
 
 const LibraryContext = createContext<LibraryContextValue | null>(null)
 
@@ -53,8 +67,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   )
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [genre, setGenre] = useState<string | null>(null)
+  const [genres, setGenres] = useState<Array<LibraryGenre>>([])
   const [error, setError] = useState<string | null>(null)
+  const [scanFailedPaths, setScanFailedPaths] = useState<Array<string>>([])
   const lastRefreshRef = useRef(0)
+  const likedListenersRef = useRef(new Set<LikedChangeListener>())
+
+  const subscribeLikedChange = useCallback((listener: LikedChangeListener) => {
+    likedListenersRef.current.add(listener)
+
+    return () => {
+      likedListenersRef.current.delete(listener)
+    }
+  }, [])
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -77,13 +103,27 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void refreshHasAnyTracks()
   }, [refreshHasAnyTracks])
 
+  const loadGenres = useCallback(async () => {
+    try {
+      setGenres(await window.api.library.listGenres())
+    } catch {
+      // best-effort — o filtro só some se a lista não carregar
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadGenres()
+  }, [loadGenres])
+
   const loadFirstPage = useCallback(async () => {
     try {
       setError(null)
+      setScanFailedPaths([])
       const result = await window.api.library.list({
         limit: PAGE_SIZE,
         offset: 0,
         search: debouncedSearch || undefined,
+        genre: genre ?? undefined,
       })
       setTracks(result.tracks)
       setTotal(result.total)
@@ -92,7 +132,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false)
     }
-  }, [debouncedSearch])
+  }, [debouncedSearch, genre])
 
   useEffect(() => {
     void loadFirstPage()
@@ -102,10 +142,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     try {
       setIsLoadingMore(true)
       setError(null)
+      setScanFailedPaths([])
       const result = await window.api.library.list({
         limit: PAGE_SIZE,
         offset: tracks.length,
         search: debouncedSearch || undefined,
+        genre: genre ?? undefined,
       })
       setTracks((current) => [...current, ...result.tracks])
       setTotal(result.total)
@@ -114,11 +156,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoadingMore(false)
     }
-  }, [tracks.length, debouncedSearch])
+  }, [tracks.length, debouncedSearch, genre])
 
   const scan = useCallback(async () => {
     setIsScanning(true)
     setError(null)
+    setScanFailedPaths([])
     setScanProgress(null)
     lastRefreshRef.current = 0
 
@@ -139,11 +182,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (!result.cancelled) {
         await loadFirstPage()
         await refreshHasAnyTracks()
+        await loadGenres()
 
         if (result.failed > 0) {
           setError(
             `${result.failed} arquivo(s) não puderam ser lidos durante a importação.`,
           )
+          setScanFailedPaths(result.failedPaths)
         }
       }
     } catch {
@@ -153,15 +198,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setIsScanning(false)
       setScanProgress(null)
     }
-  }, [loadFirstPage, refreshHasAnyTracks])
+  }, [loadFirstPage, refreshHasAnyTracks, loadGenres])
 
   const reset = useCallback(async () => {
     try {
       setIsResetting(true)
       setError(null)
+      setScanFailedPaths([])
       const result = await window.api.library.reset()
 
       if (result.confirmed) {
+        setGenre(null)
+        setGenres([])
         await loadFirstPage()
         setHasAnyTracks(false)
       }
@@ -176,29 +224,37 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (id: number) => {
       try {
         setError(null)
+        setScanFailedPaths([])
         const result = await window.api.library.deleteTrack(id)
 
         if (result.deleted) {
           setTracks((current) => current.filter((track) => track.id !== id))
           setTotal((current) => Math.max(0, current - 1))
           await refreshHasAnyTracks()
+          await loadGenres()
         }
       } catch {
         setError('Não foi possível remover a faixa.')
       }
     },
-    [refreshHasAnyTracks],
+    [refreshHasAnyTracks, loadGenres],
   )
 
   const toggleLiked = useCallback(async (id: number) => {
     try {
       setError(null)
+      setScanFailedPaths([])
       const result = await window.api.library.toggleLiked(id)
       setTracks((current) =>
         current.map((track) =>
           track.id === id ? { ...track, likedAt: result.likedAt } : track,
         ),
       )
+
+      for (const listener of likedListenersRef.current) {
+        listener({ id, likedAt: result.likedAt })
+      }
+
       return result
     } catch {
       setError('Não foi possível atualizar os favoritos.')
@@ -219,12 +275,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       scanProgress,
       search,
       setSearch,
+      genre,
+      setGenre,
+      genres,
       error,
+      scanFailedPaths,
       loadMore,
       scan,
       reset,
       deleteTrack,
       toggleLiked,
+      subscribeLikedChange,
     }),
     [
       tracks,
@@ -236,12 +297,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isResetting,
       scanProgress,
       search,
+      genre,
+      genres,
       error,
+      scanFailedPaths,
       loadMore,
       scan,
       reset,
       deleteTrack,
       toggleLiked,
+      subscribeLikedChange,
     ],
   )
 

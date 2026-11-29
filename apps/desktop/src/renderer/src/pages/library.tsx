@@ -1,15 +1,22 @@
 import { EmptyPlaylist } from '@renderer/components/empty-playlist'
 import { Header } from '@renderer/components/header'
+import { ScanErrorNotice } from '@renderer/components/scan-error-notice'
 import { TrackCard } from '@renderer/components/track-card'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { FolderOpen } from 'phosphor-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { cn } from '../../../shared/utils'
 import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
-import { usePlaylists } from '../playlist-context'
+import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
 
 const ESTIMATED_ROW_HEIGHT = 64
+const GENRE_CHIP_CLASS =
+  'shrink-0 rounded-full border border-pastel-300 bg-pastel-100 px-3 py-1.5 text-xs text-pastel-600 transition-colors hover:bg-pastel-200'
+const GENRE_CHIP_ACTIVE_CLASS =
+  'border-pastel-600 bg-pastel-600 text-pastel-50 hover:bg-pastel-600'
+const LOAD_MORE_THRESHOLD = 5
 
 function formatScanPath(path: string): string {
   return path.split(/[/\\]/).filter(Boolean).slice(-2).join('/')
@@ -26,14 +33,18 @@ export function LibraryPage() {
     scanProgress,
     search,
     setSearch,
+    genre,
+    setGenre,
+    genres,
     error,
+    scanFailedPaths,
     loadMore: loadMoreTracks,
     scan: selectDirectory,
     deleteTrack,
     toggleLiked,
   } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
-  const { playlists, addTrackToPlaylist } = usePlaylists()
+  const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
 
   const mainScrollRef = useMainScrollRef()
   const listStartRef = useRef<HTMLDivElement>(null)
@@ -42,7 +53,7 @@ export function LibraryPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measures scrollMargin whenever content above the list can change height, not because these values are read directly
   useLayoutEffect(() => {
     setScrollMargin(listStartRef.current?.offsetTop ?? 0)
-  }, [error, isLoading, isScanning, tracks.length])
+  }, [error, isLoading, isScanning, tracks.length, genres.length])
 
   const virtualizer = useVirtualizer({
     count: tracks.length,
@@ -51,6 +62,19 @@ export function LibraryPage() {
     overscan: 8,
     scrollMargin,
   })
+  const virtualItems = virtualizer.getVirtualItems()
+
+  useEffect(() => {
+    const lastItem = virtualItems[virtualItems.length - 1]
+
+    if (!lastItem || !hasMore || isLoadingMore) {
+      return
+    }
+
+    if (lastItem.index >= tracks.length - LOAD_MORE_THRESHOLD) {
+      void loadMoreTracks()
+    }
+  }, [virtualItems, hasMore, isLoadingMore, tracks.length, loadMoreTracks])
 
   return (
     <>
@@ -88,10 +112,44 @@ export function LibraryPage() {
           ) : null}
         </div>
 
+        {genres.length > 1 ? (
+          <fieldset
+            aria-label="Filtrar por gênero"
+            className="mb-6 flex min-w-0 gap-2 overflow-x-auto pb-1"
+          >
+            <button
+              type="button"
+              onClick={() => setGenre(null)}
+              aria-pressed={genre === null}
+              className={cn(GENRE_CHIP_CLASS, {
+                [GENRE_CHIP_ACTIVE_CLASS]: genre === null,
+              })}
+            >
+              Todos
+            </button>
+            {genres.map((item) => (
+              <button
+                key={item.name}
+                type="button"
+                onClick={() => setGenre(genre === item.name ? null : item.name)}
+                aria-pressed={genre === item.name}
+                className={cn(GENRE_CHIP_CLASS, {
+                  [GENRE_CHIP_ACTIVE_CLASS]: genre === item.name,
+                })}
+              >
+                {item.name}
+                <span className="ml-1.5 opacity-60">{item.count}</span>
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+
         {error ? (
-          <p className="mb-4 rounded-lg bg-accent-pink/20 px-4 py-3 text-xs text-pastel-700">
-            {error}
-          </p>
+          <ScanErrorNotice
+            error={error}
+            failedPaths={scanFailedPaths}
+            className="mb-4"
+          />
         ) : null}
 
         {isLoading ? (
@@ -127,7 +185,7 @@ export function LibraryPage() {
                 width: '100%',
               }}
             >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
+              {virtualItems.map((virtualItem) => {
                 const track = tracks[virtualItem.index]
 
                 return (
@@ -135,6 +193,7 @@ export function LibraryPage() {
                     key={track.id}
                     data-index={virtualItem.index}
                     ref={virtualizer.measureElement}
+                    className="pb-px"
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -158,24 +217,7 @@ export function LibraryPage() {
                       isLiked={track.likedAt !== null}
                       onToggleLike={() => toggleLiked(track.id)}
                       menuItems={[
-                        {
-                          key: 'add-to-playlist',
-                          label: 'Adicionar à playlist',
-                          items:
-                            playlists.length > 0
-                              ? playlists.map((playlist) => ({
-                                  key: `playlist-${playlist.id}`,
-                                  label: playlist.name,
-                                  onSelect: () =>
-                                    addTrackToPlaylist(playlist.id, track.id),
-                                }))
-                              : [
-                                  {
-                                    key: 'no-playlists',
-                                    label: 'Nenhuma playlist ainda',
-                                  },
-                                ],
-                        },
+                        buildAddToPlaylistItem(track.id),
                         {
                           key: 'delete',
                           label: 'Remover da biblioteca',
@@ -192,17 +234,10 @@ export function LibraryPage() {
           </div>
         ) : null}
 
-        {!isLoading && hasMore ? (
-          <div className="mt-4 flex justify-center">
-            <button
-              type="button"
-              onClick={loadMoreTracks}
-              disabled={isLoadingMore}
-              className="rounded-md bg-pastel-200 px-4 py-2 text-xs text-pastel-600 transition-colors hover:bg-pastel-300 disabled:opacity-60"
-            >
-              {isLoadingMore ? 'Carregando...' : 'Carregar mais'}
-            </button>
-          </div>
+        {!isLoading && isLoadingMore ? (
+          <p className="mt-4 text-center text-xs text-pastel-400">
+            Carregando mais...
+          </p>
         ) : null}
       </div>
     </>

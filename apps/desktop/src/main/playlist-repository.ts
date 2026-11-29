@@ -1,7 +1,7 @@
 import { and, asc, count, eq, max } from 'drizzle-orm'
+import { buildCoverUrl } from '../shared/cover'
 import type { LibraryTrack } from '../shared/library'
 import type { PlaylistWithCount } from '../shared/playlist'
-import { buildCoverUrl } from './cover-url'
 import type { AppDatabase } from './database'
 import { playlists, playlistTracks, tracks } from './database/schema'
 
@@ -14,6 +14,7 @@ export type PlaylistRepository = {
   removeTrack: (playlistId: number, trackId: number) => void
   reorderTracks: (playlistId: number, orderedTrackIds: Array<number>) => void
   getTracks: (playlistId: number) => Array<LibraryTrack>
+  deleteAll: () => number
 }
 
 export function createPlaylistRepository(
@@ -121,7 +122,6 @@ export function createPlaylistRepository(
           genre: tracks.genre,
           likedAt: tracks.likedAt,
           lastPlayedAt: tracks.lastPlayedAt,
-          coverData: tracks.coverData,
           coverMimeType: tracks.coverMimeType,
           duration: tracks.duration,
           format: tracks.format,
@@ -136,10 +136,14 @@ export function createPlaylistRepository(
         .orderBy(asc(playlistTracks.position))
         .all()
 
-      return rows.map(({ coverData, ...track }) => ({
+      return rows.map((track) => ({
         ...track,
-        coverUrl: buildCoverUrl(coverData, track.coverMimeType),
+        coverUrl: track.coverMimeType ? buildCoverUrl(track.id) : null,
       }))
+    },
+
+    deleteAll: () => {
+      return database.delete(playlists).run().changes
     },
   }
 }

@@ -1,8 +1,8 @@
 # Pastelplay
 
-Player/gerenciador de músicas **local** pra DJs, construído com Electron + TypeScript. Roda 100% offline — lê e indexa arquivos de áudio direto do sistema de arquivos do seu computador, sem backend remoto e sem streaming.
+Player/gerenciador de músicas **local**, construído com Electron + TypeScript. Roda 100% offline — lê e indexa arquivos de áudio direto do sistema de arquivos do seu computador, sem backend remoto e sem streaming.
 
-> **Status: beta.** Em desenvolvimento ativo — funcionalidades centrais (biblioteca, player, playlists, favoritos) já funcionam; detecção de BPM/tonalidade, hot cues e exportação pro Rekordbox ainda não foram implementados. Veja o [`ROADMAP.md`](./ROADMAP.md) pra status detalhado de cada item.
+> **Status: beta.** Em desenvolvimento ativo — funcionalidades centrais (biblioteca, player, playlists, favoritos) já funcionam. Veja o [`ROADMAP.md`](./ROADMAP.md) pra status detalhado de cada item.
 
 ## Funcionalidades
 
@@ -37,6 +37,8 @@ pnpm lint                   # Biome (lint + format check)
 ```
 
 Documentação de arquitetura e convenções de código está em [`CLAUDE.md`](./CLAUDE.md).
+
+Uma landing page estática (`docs/index.html`, sem build, pronta pra GitHub Pages) fica em [`docs/`](./docs/index.html) — ainda não publicada (falta habilitar Pages nas configurações do repositório).
 
 ## Stack
 

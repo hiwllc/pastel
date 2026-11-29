@@ -2,14 +2,14 @@ import { MagnifyingGlass } from 'phosphor-react'
 import type { ChangeEvent } from 'react'
 
 type Props = {
-  title?: string
+  title: string
   searchValue?: string
   onSearchChange?: (value: string) => void
   searchPlaceholder?: string
 }
 
 export function Header({
-  title = 'Bom Dia',
+  title,
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Buscar por título ou artista',
@@ -20,7 +20,6 @@ export function Header({
 
   return (
     <header className="w-full h-20 flex items-center justify-between gap-3 px-4 sm:px-6 md:px-10">
-      {/* @todo get the user name */}
       <h3 className="shrink-0 font-medium text-pastel-400 truncate">{title}</h3>
 
       <form

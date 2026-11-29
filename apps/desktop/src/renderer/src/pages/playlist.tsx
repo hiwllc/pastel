@@ -18,6 +18,7 @@ import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
 import { usePlaylists } from '../playlist-context'
+import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
 
 const ESTIMATED_ROW_HEIGHT = 64
 
@@ -33,7 +34,10 @@ export function PlaylistPage() {
     reorderPlaylistTracks,
   } = usePlaylists()
   const { currentTrack, isPlaying, play } = usePlayer()
-  const { toggleLiked } = useLibrary()
+  const { toggleLiked, subscribeLikedChange } = useLibrary()
+  const buildAddToPlaylistItem = useAddToPlaylistMenuItem({
+    excludePlaylistId: playlistId,
+  })
 
   const playlist = playlists.find((item) => item.id === playlistId)
 
@@ -120,16 +124,21 @@ export function PlaylistPage() {
     setTracks((current) => current.filter((track) => track.id !== trackId))
   }
 
-  const handleToggleLike = async (trackId: number) => {
-    const result = await toggleLiked(trackId)
+  // Cobre likes feitos aqui e em qualquer outro lugar (ex.: coração do Player)
+  useEffect(
+    () =>
+      subscribeLikedChange(({ id, likedAt }) => {
+        setTracks((current) =>
+          current.map((track) =>
+            track.id === id ? { ...track, likedAt } : track,
+          ),
+        )
+      }),
+    [subscribeLikedChange],
+  )
 
-    if (result) {
-      setTracks((current) =>
-        current.map((track) =>
-          track.id === trackId ? { ...track, likedAt: result.likedAt } : track,
-        ),
-      )
-    }
+  const handleToggleLike = async (trackId: number) => {
+    await toggleLiked(trackId)
   }
 
   const moveTrack = async (trackId: number, direction: -1 | 1) => {
@@ -264,6 +273,7 @@ export function PlaylistPage() {
                     key={track.id}
                     data-index={virtualItem.index}
                     ref={virtualizer.measureElement}
+                    className="pb-px"
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -281,7 +291,13 @@ export function PlaylistPage() {
                         duration: track.duration,
                         order: virtualItem.index + 1,
                       }}
-                      onPlay={() => play(track)}
+                      onPlay={() =>
+                        play(track, {
+                          id: playlistId,
+                          name: playlist.name,
+                          queue: tracks,
+                        })
+                      }
                       isActive={currentTrack?.id === track.id}
                       isPlaying={isPlaying}
                       isLiked={track.likedAt !== null}
@@ -289,6 +305,7 @@ export function PlaylistPage() {
                         void handleToggleLike(track.id)
                       }}
                       menuItems={[
+                        buildAddToPlaylistItem(track.id),
                         ...(trueIndex > 0
                           ? [
                               {

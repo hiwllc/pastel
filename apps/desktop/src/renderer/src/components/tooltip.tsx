@@ -17,7 +17,7 @@ type Position = {
   left: number
 }
 
-const SHOW_DELAY_MS = 400
+const SHOW_DELAY_MS = 5000
 
 function computePosition(rect: DOMRect, placement: Placement): Position {
   if (placement === 'right') {

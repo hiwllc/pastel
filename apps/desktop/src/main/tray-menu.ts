@@ -1,4 +1,4 @@
-import type { MenuItemConstructorOptions } from 'electron'
+import type { MenuItemConstructorOptions, NativeImage } from 'electron'
 import type { TrayPlayerState } from '../shared/player'
 
 export type TrayHandlers = {
@@ -12,6 +12,7 @@ export type TrayHandlers = {
 export function buildTrayMenuTemplate(
   state: TrayPlayerState,
   handlers: TrayHandlers,
+  trackIcon?: NativeImage,
 ): Array<MenuItemConstructorOptions> {
   const hasTrack = state.currentTrackTitle !== null
 
@@ -19,6 +20,7 @@ export function buildTrayMenuTemplate(
     {
       label: state.currentTrackTitle ?? 'Nenhuma música tocando',
       enabled: false,
+      ...(trackIcon ? { icon: trackIcon } : {}),
     },
     { type: 'separator' },
     {

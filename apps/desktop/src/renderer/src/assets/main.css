@@ -25,6 +25,16 @@
   --color-accent-green-text: #3a6b4a;
 }
 
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
 .dark {
   --color-pastel-50: #1c1626;
   --color-pastel-100: #241b30;

@@ -1,4 +1,5 @@
 import {
+  DotsThree,
   Heart,
   Pause,
   Play,
@@ -15,7 +16,10 @@ import {
   useState,
 } from 'react'
 import { cn } from '../../../shared/utils'
+import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
+import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { DropdownMenu } from './dropdown-menu'
 import { Tooltip } from './tooltip'
 
 const SEEK_STEP_SECONDS = 5
@@ -41,6 +45,8 @@ export function Player() {
     duration,
     volume,
     error,
+    sourcePlaylist,
+    isAutoplay,
     togglePlay,
     seek,
     setVolume,
@@ -48,6 +54,8 @@ export function Player() {
     skipPrevious,
     toggleCurrentTrackLiked,
   } = usePlayer()
+  const { deleteTrack } = useLibrary()
+  const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
 
   const progressRef = useRef<HTMLDivElement>(null)
   const volumeRef = useRef<HTMLDivElement>(null)
@@ -149,6 +157,15 @@ export function Player() {
           <small className="text-xs font-medium text-pastel-400/60 truncate block">
             {error ?? currentTrack?.artist ?? ''}
           </small>
+          {sourcePlaylist ? (
+            <small className="text-[10px] font-medium text-pastel-400/50 truncate block">
+              Tocando de: {sourcePlaylist.name}
+            </small>
+          ) : isAutoplay ? (
+            <small className="text-[10px] font-medium text-pastel-400/50 truncate block">
+              Recomendação automática
+            </small>
+          ) : null}
         </div>
 
         <Tooltip
@@ -174,6 +191,32 @@ export function Player() {
             />
           </button>
         </Tooltip>
+
+        {currentTrack ? (
+          <Tooltip label="Mais opções">
+            <DropdownMenu
+              trigger={<DotsThree size={16} className="text-pastel-500" />}
+              ariaLabel="Mais opções"
+              placement="top"
+              items={[
+                buildAddToPlaylistItem(currentTrack.id),
+                {
+                  key: 'delete',
+                  label: 'Remover da biblioteca',
+                  confirmLabel: 'Confirmar remoção?',
+                  destructive: true,
+                  // Pula pra próxima antes de remover: depois da remoção a faixa
+                  // some da fila da Biblioteca e o "próxima" não acharia onde estava
+                  onSelect: () => {
+                    const trackId = currentTrack.id
+                    skipNext()
+                    void deleteTrack(trackId)
+                  },
+                },
+              ]}
+            />
+          </Tooltip>
+        ) : null}
       </div>
 
       {/* Player */}

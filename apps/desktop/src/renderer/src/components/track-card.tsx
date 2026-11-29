@@ -1,4 +1,4 @@
-import { DotsThree, Heart, Pause, Play } from 'phosphor-react'
+import { DotsThree, Heart, Play } from 'phosphor-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { cn } from '../../../shared/utils'
 import { DropdownMenu, type DropdownMenuItem } from './dropdown-menu'
+import { PlayingIndicator } from './playing-indicator'
 import { Tooltip } from './tooltip'
 
 type TrackCardItem = {
@@ -76,7 +77,7 @@ export function TrackCard({
     <div
       className={cn(
         'flex group gap-3 items-center p-2 px-4 hover:bg-pastel-200/60 rounded-xl transition-colors',
-        { 'bg-pastel-200/60': isActive },
+        { 'bg-pastel-300/60': isActive },
       )}
       role="button"
       tabIndex={onPlay ? 0 : undefined}
@@ -85,9 +86,13 @@ export function TrackCard({
     >
       <div className="relative w-4 h-3">
         {isActive ? (
-          <span className="text-pastel-700">
-            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
-          </span>
+          isPlaying ? (
+            <PlayingIndicator className="text-pastel-700" />
+          ) : (
+            <span className="text-pastel-700">
+              <Play size={12} />
+            </span>
+          )
         ) : (
           <Play
             size={12}

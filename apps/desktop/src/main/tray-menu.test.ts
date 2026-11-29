@@ -1,3 +1,4 @@
+import type { NativeImage } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import { buildTrayMenuTemplate, type TrayHandlers } from './tray-menu'
 
@@ -15,7 +16,7 @@ describe('tray menu', () => {
   it('shows a placeholder and disables transport controls when nothing is playing', () => {
     const handlers = createHandlers()
     const template = buildTrayMenuTemplate(
-      { currentTrackTitle: null, isPlaying: false },
+      { currentTrackTitle: null, currentTrackId: null, isPlaying: false },
       handlers,
     )
 
@@ -37,7 +38,11 @@ describe('tray menu', () => {
   it('shows the track title and enables transport controls while playing', () => {
     const handlers = createHandlers()
     const template = buildTrayMenuTemplate(
-      { currentTrackTitle: 'Walk The Line', isPlaying: true },
+      {
+        currentTrackTitle: 'Walk The Line',
+        currentTrackId: 1,
+        isPlaying: true,
+      },
       handlers,
     )
 
@@ -48,10 +53,44 @@ describe('tray menu', () => {
     expect(template[3]).toMatchObject({ label: 'Pausar', enabled: true })
   })
 
+  it('has no icon on the track item when none is provided', () => {
+    const handlers = createHandlers()
+    const template = buildTrayMenuTemplate(
+      {
+        currentTrackTitle: 'Walk The Line',
+        currentTrackId: 1,
+        isPlaying: true,
+      },
+      handlers,
+    )
+
+    expect(template[0]).not.toHaveProperty('icon')
+  })
+
+  it('puts the track cover on the track item when an icon is provided', () => {
+    const handlers = createHandlers()
+    const trackIcon = {} as NativeImage
+    const template = buildTrayMenuTemplate(
+      {
+        currentTrackTitle: 'Walk The Line',
+        currentTrackId: 1,
+        isPlaying: true,
+      },
+      handlers,
+      trackIcon,
+    )
+
+    expect(template[0]).toMatchObject({ icon: trackIcon })
+  })
+
   it('shows "Tocar" when paused with a current track', () => {
     const handlers = createHandlers()
     const template = buildTrayMenuTemplate(
-      { currentTrackTitle: 'Walk The Line', isPlaying: false },
+      {
+        currentTrackTitle: 'Walk The Line',
+        currentTrackId: 1,
+        isPlaying: false,
+      },
       handlers,
     )
 
@@ -61,7 +100,11 @@ describe('tray menu', () => {
   it('wires each item to its handler', () => {
     const handlers = createHandlers()
     const template = buildTrayMenuTemplate(
-      { currentTrackTitle: 'Walk The Line', isPlaying: true },
+      {
+        currentTrackTitle: 'Walk The Line',
+        currentTrackId: 1,
+        isPlaying: true,
+      },
       handlers,
     )
 

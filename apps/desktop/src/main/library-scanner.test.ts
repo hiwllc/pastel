@@ -78,11 +78,15 @@ describe('library scanner', () => {
     const repository: LibraryRepository = {
       list: vi.fn(() => ({ tracks: [], total: 0 })),
       findById: vi.fn(() => undefined),
+      findCoverById: vi.fn(() => undefined),
+      findTrackById: vi.fn(() => undefined),
       upsert: (track) => persisted.push(track),
       deleteById: vi.fn(() => 0),
       toggleLiked: vi.fn(() => ({ likedAt: null })),
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
+      listGenres: vi.fn(() => []),
+      listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
     const scan = createLibraryScanner({
@@ -137,11 +141,15 @@ describe('library scanner', () => {
     const repository: LibraryRepository = {
       list: vi.fn(() => ({ tracks: [], total: 0 })),
       findById: vi.fn(() => undefined),
+      findCoverById: vi.fn(() => undefined),
+      findTrackById: vi.fn(() => undefined),
       upsert: (track) => persisted.push(track),
       deleteById: vi.fn(() => 0),
       toggleLiked: vi.fn(() => ({ likedAt: null })),
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
+      listGenres: vi.fn(() => []),
+      listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
     const scan = createLibraryScanner({
@@ -159,6 +167,7 @@ describe('library scanner', () => {
       discovered: 2,
       indexed: 1,
       failed: 1,
+      failedPaths: [badPath],
     })
     expect(persisted).toHaveLength(1)
     expect(persisted[0]?.path).toBe(goodPath)
@@ -176,11 +185,15 @@ describe('library scanner', () => {
     const repository: LibraryRepository = {
       list: vi.fn(() => ({ tracks: [], total: 0 })),
       findById: vi.fn(() => undefined),
+      findCoverById: vi.fn(() => undefined),
+      findTrackById: vi.fn(() => undefined),
       upsert: vi.fn(),
       deleteById: vi.fn(() => 0),
       toggleLiked: vi.fn(() => ({ likedAt: null })),
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
+      listGenres: vi.fn(() => []),
+      listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
     const scan = createLibraryScanner({

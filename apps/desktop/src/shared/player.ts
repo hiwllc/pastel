@@ -2,6 +2,7 @@ export const MEDIA_PROTOCOL_SCHEME = 'pastel-media'
 
 export type TrayPlayerState = {
   currentTrackTitle: string | null
+  currentTrackId: number | null
   isPlaying: boolean
 }
 

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { app } from 'electron'
+import { genreFromPath } from '../genre'
 import * as schema from './schema'
 
 let sqlite: Database.Database | null = null
@@ -96,7 +97,33 @@ export function initializeDatabase() {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN last_played_at INTEGER')
   }
 
+  backfillGenreFromFolder(sqlite)
+
   return drizzle(sqlite, { schema })
 }
 
 export type AppDatabase = ReturnType<typeof initializeDatabase>
+
+// Faixas indexadas antes da reserva por pasta (ou sem tag de gênero) ficam com
+// o nome da pasta como gênero. Idempotente: só toca linhas com gênero vazio,
+// e um re-scan sobrescreve com a tag se o arquivo ganhar uma depois
+function backfillGenreFromFolder(database: Database.Database) {
+  const rows = database
+    .prepare(
+      "SELECT id, path FROM tracks WHERE genre IS NULL OR TRIM(genre) = ''",
+    )
+    .all() as Array<{ id: number; path: string }>
+
+  if (rows.length === 0) {
+    return
+  }
+
+  const update = database.prepare('UPDATE tracks SET genre = ? WHERE id = ?')
+  const updateAll = database.transaction((items: typeof rows) => {
+    for (const item of items) {
+      update.run(genreFromPath(item.path), item.id)
+    }
+  })
+
+  updateAll(rows)
+}

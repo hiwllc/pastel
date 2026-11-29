@@ -12,16 +12,17 @@ import type { LibraryTrack } from '../../../shared/library'
 import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
-import { usePlaylists } from '../playlist-context'
+import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
 
 const PAGE_SIZE = 50
 const ESTIMATED_ROW_HEIGHT = 64
 const SEARCH_DEBOUNCE_MS = 300
+const LOAD_MORE_THRESHOLD = 5
 
 export function LikedPage() {
-  const { toggleLiked } = useLibrary()
+  const { toggleLiked, subscribeLikedChange } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
-  const { playlists, addTrackToPlaylist } = usePlaylists()
+  const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
 
   const [tracks, setTracks] = useState<Array<LibraryTrack>>([])
   const [total, setTotal] = useState(0)
@@ -79,10 +80,24 @@ export function LikedPage() {
     }
   }, [tracks.length, debouncedSearch])
 
+  // Cobre likes feitos aqui e em qualquer outro lugar (ex.: coração do Player).
+  // Descurtir só tira a faixa da lista; curtir recarrega a primeira página, já
+  // que a lista é ordenada por título e a faixa nova pode cair em qualquer posição
+  useEffect(
+    () =>
+      subscribeLikedChange(({ id, likedAt }) => {
+        if (likedAt === null) {
+          setTracks((current) => current.filter((track) => track.id !== id))
+          setTotal((current) => Math.max(0, current - 1))
+        } else {
+          void loadFirstPage()
+        }
+      }),
+    [subscribeLikedChange, loadFirstPage],
+  )
+
   const handleUnlike = async (trackId: number) => {
     await toggleLiked(trackId)
-    setTracks((current) => current.filter((track) => track.id !== trackId))
-    setTotal((current) => Math.max(0, current - 1))
   }
 
   const mainScrollRef = useMainScrollRef()
@@ -101,8 +116,21 @@ export function LikedPage() {
     overscan: 8,
     scrollMargin,
   })
+  const virtualItems = virtualizer.getVirtualItems()
 
   const hasMore = tracks.length < total
+
+  useEffect(() => {
+    const lastItem = virtualItems[virtualItems.length - 1]
+
+    if (!lastItem || !hasMore || isLoadingMore) {
+      return
+    }
+
+    if (lastItem.index >= tracks.length - LOAD_MORE_THRESHOLD) {
+      void loadMore()
+    }
+  }, [virtualItems, hasMore, isLoadingMore, tracks.length, loadMore])
 
   return (
     <>
@@ -154,7 +182,7 @@ export function LikedPage() {
                 width: '100%',
               }}
             >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
+              {virtualItems.map((virtualItem) => {
                 const track = tracks[virtualItem.index]
 
                 return (
@@ -162,6 +190,7 @@ export function LikedPage() {
                     key={track.id}
                     data-index={virtualItem.index}
                     ref={virtualizer.measureElement}
+                    className="pb-px"
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -186,26 +215,7 @@ export function LikedPage() {
                       onToggleLike={() => {
                         void handleUnlike(track.id)
                       }}
-                      menuItems={[
-                        {
-                          key: 'add-to-playlist',
-                          label: 'Adicionar à playlist',
-                          items:
-                            playlists.length > 0
-                              ? playlists.map((playlist) => ({
-                                  key: `playlist-${playlist.id}`,
-                                  label: playlist.name,
-                                  onSelect: () =>
-                                    addTrackToPlaylist(playlist.id, track.id),
-                                }))
-                              : [
-                                  {
-                                    key: 'no-playlists',
-                                    label: 'Nenhuma playlist ainda',
-                                  },
-                                ],
-                        },
-                      ]}
+                      menuItems={[buildAddToPlaylistItem(track.id)]}
                     />
                   </div>
                 )
@@ -214,17 +224,10 @@ export function LikedPage() {
           </div>
         ) : null}
 
-        {!isLoading && hasMore ? (
-          <div className="mt-4 flex justify-center">
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={isLoadingMore}
-              className="rounded-md bg-pastel-200 px-4 py-2 text-xs text-pastel-600 transition-colors hover:bg-pastel-300 disabled:opacity-60"
-            >
-              {isLoadingMore ? 'Carregando...' : 'Carregar mais'}
-            </button>
-          </div>
+        {!isLoading && isLoadingMore ? (
+          <p className="mt-4 text-center text-xs text-pastel-400">
+            Carregando mais...
+          </p>
         ) : null}
       </div>
     </>

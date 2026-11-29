@@ -1,6 +1,8 @@
 import type {
+  LibraryGenre,
   LibraryListParams,
   LibraryListResult,
+  LibraryRecommendParams,
   LibraryResetResult,
   LibraryScanProgress,
   LibraryScanResult,
@@ -13,6 +15,7 @@ import type { PlaylistWithCount } from './playlist'
 export const IPC_CHANNELS = {
   ping: 'ping',
   libraryList: 'library:list',
+  libraryGetTrack: 'library:getTrack',
   libraryReset: 'library:reset',
   libraryScan: 'library:scan',
   libraryScanProgress: 'library:scan-progress',
@@ -20,6 +23,8 @@ export const IPC_CHANNELS = {
   libraryToggleLiked: 'library:toggleLiked',
   libraryRecordPlay: 'library:recordPlay',
   libraryListRecentlyPlayed: 'library:listRecentlyPlayed',
+  libraryListGenres: 'library:listGenres',
+  libraryRecommendNext: 'library:recommendNext',
   playlistList: 'playlist:list',
   playlistCreate: 'playlist:create',
   playlistRename: 'playlist:rename',
@@ -30,12 +35,14 @@ export const IPC_CHANNELS = {
   playlistTracks: 'playlist:tracks',
   playerStateChanged: 'player:stateChanged',
   playerCommand: 'player:command',
+  systemGetUserName: 'system:getUserName',
 } as const
 
 export type AppApi = {
   ping: () => Promise<'pong'>
   library: {
     list: (params: LibraryListParams) => Promise<LibraryListResult>
+    getTrack: (id: number) => Promise<LibraryTrack | null>
     reset: () => Promise<LibraryResetResult>
     scan: () => Promise<LibraryScanResult>
     onScanProgress: (
@@ -45,6 +52,10 @@ export type AppApi = {
     toggleLiked: (id: number) => Promise<LibraryToggleLikedResult>
     recordPlay: (id: number) => Promise<void>
     listRecentlyPlayed: (limit: number) => Promise<Array<LibraryTrack>>
+    listGenres: () => Promise<Array<LibraryGenre>>
+    recommendNext: (
+      params: LibraryRecommendParams,
+    ) => Promise<LibraryTrack | null>
   }
   playlist: {
     list: () => Promise<Array<PlaylistWithCount>>
@@ -62,5 +73,8 @@ export type AppApi = {
   player: {
     notifyStateChanged: (state: TrayPlayerState) => void
     onCommand: (callback: (command: PlayerTrayCommand) => void) => () => void
+  }
+  system: {
+    getUserName: () => Promise<string>
   }
 }

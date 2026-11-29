@@ -10,7 +10,14 @@ import {
 } from 'react'
 import type { LibraryTrack } from '../../shared/library'
 import { buildMediaUrl } from '../../shared/player'
+import { loadLastTrack, saveLastTrack } from './last-track-storage'
 import { useLibrary } from './library-context'
+
+export type PlaySource = {
+  id: number
+  name: string
+  queue: Array<LibraryTrack>
+}
 
 type PlayerContextValue = {
   currentTrack: LibraryTrack | null
@@ -19,7 +26,10 @@ type PlayerContextValue = {
   duration: number
   volume: number
   error: string | null
-  play: (track: LibraryTrack) => void
+  sourcePlaylist: { id: number; name: string } | null
+  // true quando a fila acabou e o player seguiu sozinho com recomendações
+  isAutoplay: boolean
+  play: (track: LibraryTrack, source?: PlaySource | null) => void
   togglePlay: () => void
   seek: (time: number) => void
   setVolume: (volume: number) => void
@@ -30,8 +40,20 @@ type PlayerContextValue = {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
 
+// Quantas das últimas faixas tocadas guiam a próxima recomendação
+const RECOMMENDATION_SEED_SIZE = 5
+// Histórico da sessão que nunca é recomendado de novo
+const SESSION_HISTORY_LIMIT = 200
+
+type StartTrackOptions = {
+  sourcePlaylist: { id: number; name: string } | null
+  // null = navega pela lista da Biblioteca (useLibrary().tracks) ao vivo
+  queue: Array<LibraryTrack> | null
+  isAutoplay: boolean
+}
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { tracks, toggleLiked } = useLibrary()
+  const { tracks, toggleLiked, subscribeLikedChange } = useLibrary()
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
   if (!audioRef.current) {
@@ -44,14 +66,55 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  const [sourcePlaylist, setSourcePlaylist] = useState<{
+    id: number
+    name: string
+  } | null>(null)
+  const pendingRestoreTimeRef = useRef<number | null>(null)
+  const hasStartedPlaybackRef = useRef(false)
+  const playlistQueueRef = useRef<Array<LibraryTrack> | null>(null)
+  const [isAutoplay, setIsAutoplay] = useState(false)
+  const sessionHistoryRef = useRef<Array<number>>([])
+  const currentTrackIdRef = useRef<number | null>(null)
 
-  const play = useCallback(
-    (track: LibraryTrack) => {
+  // Começa uma faixa nova (nunca o toggle de pause/resume da mesma faixa)
+  const startTrack = useCallback(
+    (track: LibraryTrack, options: StartTrackOptions) => {
       const audio = audioRef.current
 
       if (!audio) {
         return
       }
+
+      hasStartedPlaybackRef.current = true
+      currentTrackIdRef.current = track.id
+      sessionHistoryRef.current = [
+        ...sessionHistoryRef.current.filter((id) => id !== track.id),
+        track.id,
+      ].slice(-SESSION_HISTORY_LIMIT)
+
+      setError(null)
+      setCurrentTrack(track)
+      setSourcePlaylist(options.sourcePlaylist)
+      setIsAutoplay(options.isAutoplay)
+      playlistQueueRef.current = options.queue
+      audio.src = buildMediaUrl(track.id)
+      void audio.play().catch(() => {})
+      void window.api.library.recordPlay(track.id).catch(() => {})
+      saveLastTrack({ trackId: track.id, currentTime: 0 })
+    },
+    [],
+  )
+
+  const play = useCallback(
+    (track: LibraryTrack, source: PlaySource | null = null) => {
+      const audio = audioRef.current
+
+      if (!audio) {
+        return
+      }
+
+      hasStartedPlaybackRef.current = true
 
       if (currentTrack?.id === track.id) {
         if (audio.paused) {
@@ -62,13 +125,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      setError(null)
-      setCurrentTrack(track)
-      audio.src = buildMediaUrl(track.id)
-      void audio.play().catch(() => {})
-      void window.api.library.recordPlay(track.id).catch(() => {})
+      startTrack(track, {
+        sourcePlaylist: source ? { id: source.id, name: source.name } : null,
+        queue: source ? source.queue : null,
+        isAutoplay: false,
+      })
     },
-    [currentTrack],
+    [currentTrack, startTrack],
   )
 
   const togglePlay = useCallback(() => {
@@ -108,25 +171,71 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setVolumeState(clamped)
   }, [])
 
+  // Fila acabou: pede uma recomendação baseada no que tocou por último e
+  // segue tocando, acrescentando a faixa ao fim da fila (assim "anterior"
+  // ainda volta pelas faixas da playlist/biblioteca)
+  const playRecommendation = useCallback(
+    async (queue: Array<LibraryTrack>) => {
+      const startedFromTrackId = currentTrackIdRef.current
+      const history = sessionHistoryRef.current
+      const seedTrackIds = history.slice(-RECOMMENDATION_SEED_SIZE)
+
+      try {
+        const next = await window.api.library.recommendNext({
+          seedTrackIds,
+          excludeTrackIds: [
+            ...new Set([...history, ...queue.map((track) => track.id)]),
+          ],
+        })
+
+        // O usuário escolheu outra faixa enquanto a recomendação era buscada
+        if (!next || currentTrackIdRef.current !== startedFromTrackId) {
+          return
+        }
+
+        startTrack(next, {
+          sourcePlaylist: null,
+          queue: [...queue, next],
+          isAutoplay: true,
+        })
+      } catch {
+        // best-effort — sem recomendação, o player só para no fim da fila
+      }
+    },
+    [startTrack],
+  )
+
   const skipBy = useCallback(
     (direction: 1 | -1) => {
       if (!currentTrack) {
         return
       }
 
-      const index = tracks.findIndex((track) => track.id === currentTrack.id)
+      const queue = playlistQueueRef.current ?? tracks
+      const index = queue.findIndex((track) => track.id === currentTrack.id)
+      const target = index === -1 ? undefined : queue[index + direction]
 
-      if (index === -1) {
+      if (target) {
+        startTrack(target, {
+          sourcePlaylist,
+          queue: playlistQueueRef.current,
+          isAutoplay,
+        })
         return
       }
 
-      const target = tracks[index + direction]
-
-      if (target) {
-        play(target)
+      if (direction === 1) {
+        void playRecommendation(queue)
       }
     },
-    [tracks, currentTrack, play],
+    [
+      tracks,
+      currentTrack,
+      startTrack,
+      sourcePlaylist,
+      isAutoplay,
+      playRecommendation,
+    ],
   )
 
   const skipNext = useCallback(() => skipBy(1), [skipBy])
@@ -137,20 +246,51 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    const result = await toggleLiked(currentTrack.id)
-
-    if (result) {
-      setCurrentTrack((current) =>
-        current && current.id === currentTrack.id
-          ? { ...current, likedAt: result.likedAt }
-          : current,
-      )
-    }
+    // currentTrack.likedAt é sincronizado pela inscrição em subscribeLikedChange abaixo
+    await toggleLiked(currentTrack.id)
   }, [currentTrack, toggleLiked])
+
+  // O player guarda sua própria cópia da faixa atual (separada das listas das
+  // páginas), então precisa ouvir likes feitos em qualquer lugar do app
+  useEffect(
+    () =>
+      subscribeLikedChange(({ id, likedAt }) => {
+        setCurrentTrack((current) =>
+          current && current.id === id ? { ...current, likedAt } : current,
+        )
+      }),
+    [subscribeLikedChange],
+  )
+
+  useEffect(() => {
+    const saved = loadLastTrack()
+
+    if (!saved) {
+      return
+    }
+
+    window.api.library
+      .getTrack(saved.trackId)
+      .then((track) => {
+        const audio = audioRef.current
+
+        if (!track || !audio || hasStartedPlaybackRef.current) {
+          return
+        }
+
+        pendingRestoreTimeRef.current = saved.currentTime
+        currentTrackIdRef.current = track.id
+        sessionHistoryRef.current = [track.id]
+        setCurrentTrack(track)
+        audio.src = buildMediaUrl(track.id)
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     window.api.player.notifyStateChanged({
       currentTrackTitle: currentTrack?.title ?? null,
+      currentTrackId: currentTrack?.id ?? null,
       isPlaying,
     })
   }, [currentTrack, isPlaying])
@@ -170,6 +310,37 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [togglePlay, skipNext, skipPrevious])
 
   useEffect(() => {
+    navigator.mediaSession.setActionHandler('previoustrack', skipPrevious)
+    navigator.mediaSession.setActionHandler('nexttrack', skipNext)
+    navigator.mediaSession.setActionHandler('play', () => {
+      void audioRef.current?.play().catch(() => {})
+    })
+    navigator.mediaSession.setActionHandler('pause', () => {
+      audioRef.current?.pause()
+    })
+
+    return () => {
+      navigator.mediaSession.setActionHandler('previoustrack', null)
+      navigator.mediaSession.setActionHandler('nexttrack', null)
+      navigator.mediaSession.setActionHandler('play', null)
+      navigator.mediaSession.setActionHandler('pause', null)
+    }
+  }, [skipNext, skipPrevious])
+
+  useEffect(() => {
+    if (!currentTrack) {
+      navigator.mediaSession.metadata = null
+      return
+    }
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+      artwork: currentTrack.coverUrl ? [{ src: currentTrack.coverUrl }] : [],
+    })
+  }, [currentTrack])
+
+  useEffect(() => {
     const audio = audioRef.current
 
     if (!audio) {
@@ -177,9 +348,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime)
-    const handleLoadedMetadata = () => setDuration(audio.duration)
+    const handleLoadedMetadata = () => {
+      setDuration(audio.duration)
+
+      if (pendingRestoreTimeRef.current !== null) {
+        audio.currentTime = pendingRestoreTimeRef.current
+        setCurrentTime(pendingRestoreTimeRef.current)
+        pendingRestoreTimeRef.current = null
+      }
+    }
     const handlePlay = () => setIsPlaying(true)
-    const handlePause = () => setIsPlaying(false)
+    const handlePause = () => {
+      setIsPlaying(false)
+
+      if (currentTrack) {
+        saveLastTrack({
+          trackId: currentTrack.id,
+          currentTime: audio.currentTime,
+        })
+      }
+    }
     const handleError = () =>
       setError('Não foi possível reproduzir essa faixa.')
     const handleEnded = () => skipNext()
@@ -199,7 +387,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('error', handleError)
       audio.removeEventListener('ended', handleEnded)
     }
-  }, [skipNext])
+  }, [skipNext, currentTrack])
 
   const value = useMemo<PlayerContextValue>(
     () => ({
@@ -209,6 +397,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       volume,
       error,
+      sourcePlaylist,
+      isAutoplay,
       play,
       togglePlay,
       seek,
@@ -224,6 +414,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       volume,
       error,
+      sourcePlaylist,
+      isAutoplay,
       play,
       togglePlay,
       seek,

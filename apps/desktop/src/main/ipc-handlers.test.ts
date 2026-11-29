@@ -7,11 +7,15 @@ function createRepository(): LibraryRepository {
   return {
     list: vi.fn(() => ({ tracks: [], total: 0 })),
     findById: vi.fn(() => undefined),
+    findCoverById: vi.fn(() => undefined),
+    findTrackById: vi.fn(() => undefined),
     upsert: vi.fn(),
     deleteById: vi.fn(() => 0),
     toggleLiked: vi.fn(() => ({ likedAt: null })),
     recordPlay: vi.fn(),
     listRecentlyPlayed: vi.fn(() => []),
+    listGenres: vi.fn(() => []),
+    listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }
 }
@@ -32,6 +36,7 @@ function createPlaylistRepositoryFake(): PlaylistRepository {
     removeTrack: vi.fn(),
     reorderTracks: vi.fn(),
     getTracks: vi.fn(() => []),
+    deleteAll: vi.fn(() => 0),
   }
 }
 
@@ -42,10 +47,26 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
     expect(handlers.ping()).toBe('pong')
+  })
+
+  it('returns the OS user name', () => {
+    const getUserName = vi.fn(() => 'wallace')
+    const handlers = createIpcHandlers({
+      repository: createRepository(),
+      playlistRepository: createPlaylistRepositoryFake(),
+      chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName,
+      scanLibrary: vi.fn(),
+    })
+
+    expect(handlers.getUserName()).toBe('wallace')
+    expect(getUserName).toHaveBeenCalledOnce()
   })
 
   it('returns a page of the persisted library', () => {
@@ -55,6 +76,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -65,14 +87,64 @@ describe('IPC handlers', () => {
     expect(repository.list).toHaveBeenCalledWith({ limit: 50, offset: 0 })
   })
 
-  it('removes all persisted tracks when resetting the library', async () => {
+  it('gets a single track by id', () => {
     const repository = createRepository()
-    vi.mocked(repository.deleteAll).mockReturnValue(12)
+    const track = {
+      id: 7,
+      path: '/music/track.mp3',
+      title: 'Track',
+      artist: 'Artist',
+      album: null,
+      genre: null,
+      likedAt: null,
+      lastPlayedAt: null,
+      coverUrl: null,
+      coverMimeType: null,
+      duration: 120000,
+      format: 'MPEG',
+      fileSize: 1024,
+      modifiedAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    vi.mocked(repository.findTrackById).mockReturnValue(track)
     const handlers = createIpcHandlers({
       repository,
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+    })
+
+    expect(handlers.getTrack(7)).toEqual(track)
+    expect(repository.findTrackById).toHaveBeenCalledWith(7)
+  })
+
+  it('returns null when getting a track that does not exist', () => {
+    const repository = createRepository()
+    const handlers = createIpcHandlers({
+      repository,
+      playlistRepository: createPlaylistRepositoryFake(),
+      chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+    })
+
+    expect(handlers.getTrack(999)).toBeNull()
+  })
+
+  it('removes all persisted tracks and playlists when resetting the library', async () => {
+    const repository = createRepository()
+    const playlistRepository = createPlaylistRepositoryFake()
+    vi.mocked(repository.deleteAll).mockReturnValue(12)
+    const handlers = createIpcHandlers({
+      repository,
+      playlistRepository,
+      chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(async () => true),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -82,15 +154,18 @@ describe('IPC handlers', () => {
     })
 
     expect(repository.deleteAll).toHaveBeenCalledOnce()
+    expect(playlistRepository.deleteAll).toHaveBeenCalledOnce()
   })
 
-  it('keeps persisted tracks when reset is cancelled', async () => {
+  it('keeps persisted tracks and playlists when reset is cancelled', async () => {
     const repository = createRepository()
+    const playlistRepository = createPlaylistRepositoryFake()
     const handlers = createIpcHandlers({
       repository,
-      playlistRepository: createPlaylistRepositoryFake(),
+      playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(async () => false),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -99,6 +174,7 @@ describe('IPC handlers', () => {
       deleted: 0,
     })
     expect(repository.deleteAll).not.toHaveBeenCalled()
+    expect(playlistRepository.deleteAll).not.toHaveBeenCalled()
   })
 
   it('does not scan when directory selection is cancelled', async () => {
@@ -108,6 +184,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(async () => null),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary,
     })
 
@@ -124,6 +201,7 @@ describe('IPC handlers', () => {
       discovered: 2,
       indexed: 2,
       failed: 0,
+      failedPaths: [],
       cancelled: false,
     }
     const scanLibrary = vi.fn(async () => scanResult)
@@ -132,6 +210,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(async () => '/music'),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary,
     })
 
@@ -145,6 +224,7 @@ describe('IPC handlers', () => {
       discovered: 0,
       indexed: 0,
       failed: 0,
+      failedPaths: [],
       cancelled: false,
     }))
     const handlers = createIpcHandlers({
@@ -152,6 +232,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(async () => '/music'),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary,
     })
     const onProgress = vi.fn()
@@ -169,6 +250,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -184,6 +266,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -198,6 +281,7 @@ describe('IPC handlers', () => {
       playlistRepository: createPlaylistRepositoryFake(),
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -212,6 +296,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -227,6 +312,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -243,6 +329,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -258,6 +345,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -273,6 +361,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -288,6 +377,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -303,6 +393,7 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
@@ -321,11 +412,56 @@ describe('IPC handlers', () => {
       playlistRepository,
       chooseLibraryDirectory: vi.fn(),
       confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
       scanLibrary: vi.fn(),
     })
 
     handlers.getPlaylistTracks(1)
 
     expect(playlistRepository.getTracks).toHaveBeenCalledWith(1)
+  })
+
+  it('recommends a track of the same genre, skipping already-played ones', () => {
+    const repository = createRepository()
+    const recommended = { id: 4, title: 'Next' }
+    vi.mocked(repository.listRecommendationCandidates).mockReturnValue([
+      { id: 1, artist: 'A', genre: 'Trance', lastPlayedAt: null },
+      { id: 2, artist: 'B', genre: 'Trance', lastPlayedAt: null },
+      { id: 3, artist: 'C', genre: 'Bass House', lastPlayedAt: null },
+      { id: 4, artist: 'D', genre: 'Trance', lastPlayedAt: null },
+    ])
+    vi.mocked(repository.findTrackById).mockReturnValue(
+      recommended as unknown as ReturnType<LibraryRepository['findTrackById']>,
+    )
+    const handlers = createIpcHandlers({
+      repository,
+      playlistRepository: createPlaylistRepositoryFake(),
+      chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+      random: () => 0,
+      now: () => 1,
+    })
+
+    expect(
+      handlers.recommendNext({ seedTrackIds: [1], excludeTrackIds: [2] }),
+    ).toBe(recommended)
+    expect(repository.findTrackById).toHaveBeenCalledWith(4)
+  })
+
+  it('returns null when there is nothing left to recommend', () => {
+    const handlers = createIpcHandlers({
+      repository: createRepository(),
+      playlistRepository: createPlaylistRepositoryFake(),
+      chooseLibraryDirectory: vi.fn(),
+      confirmLibraryReset: vi.fn(),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+    })
+
+    expect(
+      handlers.recommendNext({ seedTrackIds: [], excludeTrackIds: [] }),
+    ).toBeNull()
   })
 })

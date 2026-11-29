@@ -1,6 +1,6 @@
 # Roadmap — Player de Músicas Local
 
-> Legenda de status: 🔲 pendente · 🔄 em andamento · ✅ feito
+> Legenda de status: 🔲 pendente · 🔄 em andamento · ✅ feito · ⏸️ não planejado por enquanto
 >
 > Convenções de código e stack estão em `AGENTS.md` — sempre consultar antes de implementar qualquer item daqui.
 
@@ -64,7 +64,9 @@ Critérios de aceite:
 ---
 
 ## 5. Hot cues por playlist
-**Status:** 🔲 pendente
+**Status:** ⏸️ não planejado por enquanto
+
+> Funcionalidades voltadas a DJ (hot cues, BPM/Camelot, exportação Rekordbox) foram despriorizadas por enquanto (2026-07-10) — o foco atual é o player/gerenciador de biblioteca local genérico. Critérios de aceite mantidos abaixo como referência, caso o item volte a ser priorizado no futuro.
 
 Hot cues associados a uma combinação faixa+playlist (não globais por faixa) — a mesma faixa pode ter cues diferentes em playlists diferentes.
 
@@ -76,7 +78,9 @@ Critérios de aceite:
 ---
 
 ## 6. Exportação Rekordbox XML
-**Status:** 🔲 pendente
+**Status:** ⏸️ não planejado por enquanto
+
+> Ver nota de despriorização no item 5 acima.
 
 Exportar uma playlist (com faixas, BPM, key, hot cues) em XML compatível com o Rekordbox.
 
@@ -90,7 +94,9 @@ Critérios de aceite:
 ---
 
 ## 7. Detecção de BPM e tonalidade (Camelot)
-**Status:** 🔲 pendente
+**Status:** ⏸️ não planejado por enquanto
+
+> Ver nota de despriorização no item 5 acima.
 
 Analisar cada faixa com `essentia.js` pra extrair BPM e tonalidade, convertendo a tonalidade pra notação Camelot (ex: "8A"), e persistir esses valores junto da faixa no banco.
 

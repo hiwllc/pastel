@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
@@ -16,26 +17,43 @@ export type DropdownMenuItem = {
   confirmLabel?: string
   onSelect?: () => void
   items?: Array<DropdownMenuItem>
+  input?: DropdownMenuInput
+}
+
+export type DropdownMenuInput = {
+  placeholder: string
+  onSubmit: (value: string) => void
 }
 
 type Props = {
   trigger: ReactNode
   items: Array<DropdownMenuItem>
   ariaLabel?: string
+  // 'top' abre o menu acima do gatilho — pra gatilhos no fundo da tela (Player)
+  placement?: 'bottom' | 'top'
 }
 
 type Position = {
-  top: number
+  // Exatamente um dos dois: `top` quando abre pra baixo, `bottom` quando abre pra cima
+  top?: number
+  bottom?: number
   left: number
 }
 
-export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
+export function DropdownMenu({
+  trigger,
+  items,
+  ariaLabel,
+  placement = 'bottom',
+}: Props) {
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [itemStack, setItemStack] = useState<Array<Array<DropdownMenuItem>>>([
     items,
   ])
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null)
+  const [activeInput, setActiveInput] = useState<DropdownMenuInput | null>(null)
+  const [inputValue, setInputValue] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -44,6 +62,8 @@ export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
   const closeMenu = useCallback(() => {
     setIsOpen(false)
     setConfirmingKey(null)
+    setActiveInput(null)
+    setInputValue('')
   }, [])
 
   const openMenu = () => {
@@ -53,9 +73,15 @@ export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
       return
     }
 
-    setPosition({ top: rect.bottom + 4, left: rect.right })
+    setPosition(
+      placement === 'top'
+        ? { bottom: window.innerHeight - rect.top + 4, left: rect.right }
+        : { top: rect.bottom + 4, left: rect.right },
+    )
     setItemStack([items])
     setConfirmingKey(null)
+    setActiveInput(null)
+    setInputValue('')
     setIsOpen(true)
   }
 
@@ -70,6 +96,13 @@ export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
   }
 
   const handleItemClick = (item: DropdownMenuItem) => {
+    if (item.input) {
+      setActiveInput(item.input)
+      setInputValue('')
+      setConfirmingKey(null)
+      return
+    }
+
     if (item.items) {
       setItemStack((stack) => [...stack, item.items as Array<DropdownMenuItem>])
       setConfirmingKey(null)
@@ -83,6 +116,29 @@ export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
 
     item.onSelect?.()
     closeMenu()
+  }
+
+  // stopPropagation é obrigatório: eventos do portal sobem pela árvore React até
+  // o TrackCard, cujo onKeyDown trata Enter/Espaço como "tocar faixa"
+  const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    event.stopPropagation()
+
+    if (event.key === 'Escape') {
+      closeMenu()
+      return
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const value = inputValue.trim()
+
+      if (!value || !activeInput) {
+        return
+      }
+
+      activeInput.onSubmit(value)
+      closeMenu()
+    }
   }
 
   useEffect(() => {
@@ -143,33 +199,53 @@ export function DropdownMenu({ trigger, items, ariaLabel }: Props) {
               style={{
                 position: 'fixed',
                 top: position.top,
+                bottom: position.bottom,
                 left: position.left,
                 transform: 'translateX(-100%)',
               }}
               className="z-50 min-w-[180px] overflow-hidden rounded-md border border-pastel-300 bg-pastel-50 py-1 shadow-lg"
             >
-              {currentItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="menuitem"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    handleItemClick(item)
-                  }}
-                  className={cn(
-                    'flex w-full items-center px-3 py-2 text-left text-xs text-pastel-600 transition-colors hover:bg-pastel-200',
-                    {
-                      'text-accent-pink-text hover:text-accent-pink-text':
-                        item.destructive,
-                    },
-                  )}
-                >
-                  {item.confirmLabel && confirmingKey === item.key
-                    ? item.confirmLabel
-                    : item.label}
-                </button>
-              ))}
+              {activeInput ? (
+                <div className="px-2 py-1">
+                  <input
+                    // biome-ignore lint/a11y/noAutofocus: o campo só aparece depois de um clique explícito no item do menu
+                    autoFocus
+                    type="text"
+                    value={inputValue}
+                    placeholder={activeInput.placeholder}
+                    onChange={(event) => setInputValue(event.target.value)}
+                    onKeyDown={handleInputKeyDown}
+                    onClick={(event) => event.stopPropagation()}
+                    className="w-full rounded-sm border border-pastel-300 bg-pastel-50 px-2 py-1.5 text-xs text-pastel-700 outline-none placeholder:text-pastel-400 focus:border-pastel-500"
+                  />
+                  <p className="mt-1 px-1 text-[10px] text-pastel-400">
+                    Enter para confirmar · Esc para cancelar
+                  </p>
+                </div>
+              ) : (
+                currentItems.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="menuitem"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      handleItemClick(item)
+                    }}
+                    className={cn(
+                      'flex w-full items-center px-3 py-2 text-left text-xs text-pastel-600 transition-colors hover:bg-pastel-200',
+                      {
+                        'text-accent-pink-text hover:text-accent-pink-text':
+                          item.destructive,
+                      },
+                    )}
+                  >
+                    {item.confirmLabel && confirmingKey === item.key
+                      ? item.confirmLabel
+                      : item.label}
+                  </button>
+                ))
+              )}
             </div>,
             document.body,
           )

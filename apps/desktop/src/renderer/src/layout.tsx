@@ -3,6 +3,7 @@ import {
   HouseSimple,
   ListPlus,
   MusicNotes,
+  Play,
   Playlist as PlaylistIcon,
   Trash,
 } from 'phosphor-react'
@@ -19,6 +20,8 @@ import { cn } from '../../shared/utils'
 import { EmptyPlaylist } from './components/empty-playlist'
 import { Header } from './components/header'
 import { Player } from './components/player'
+import { PlayingIndicator } from './components/playing-indicator'
+import { ScanErrorNotice } from './components/scan-error-notice'
 import { Tooltip } from './components/tooltip'
 import { LibraryProvider, useLibrary } from './library-context'
 import { MainScrollContext } from './main-scroll-context'
@@ -80,11 +83,12 @@ function LayoutContent() {
     isResetting,
     scanProgress,
     error: libraryError,
+    scanFailedPaths,
     scan: selectDirectory,
     reset: resetApplication,
   } = useLibrary()
   const { playlists, error: playlistsError, createPlaylist } = usePlaylists()
-  const { currentTrack } = usePlayer()
+  const { currentTrack, isPlaying, sourcePlaylist } = usePlayer()
   const hasTracks = hasAnyTracks
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false)
   const [newPlaylistName, setNewPlaylistName] = useState('')
@@ -235,7 +239,18 @@ function LayoutContent() {
                         getPlaylistColor(playlist.id),
                       )}
                     />
-                    {playlist.name}
+                    <span className="min-w-0 truncate">{playlist.name}</span>
+                    {sourcePlaylist?.id === playlist.id ? (
+                      isPlaying ? (
+                        <PlayingIndicator className="ml-auto shrink-0 text-pastel-700" />
+                      ) : (
+                        <Play
+                          size={12}
+                          weight="fill"
+                          className="ml-auto shrink-0 text-pastel-500"
+                        />
+                      )
+                    ) : null}
                   </NavLink>
                 ))}
 
@@ -311,7 +326,7 @@ function LayoutContent() {
         <MainScrollContext.Provider value={mainRef}>
           {isLoadingLibrary ? (
             <>
-              <Header />
+              <Header title="Carregando..." />
               <div className="grid min-h-[calc(100dvh-80px)] place-items-center">
                 <p className="text-sm text-pastel-400">
                   Carregando biblioteca...
@@ -322,14 +337,15 @@ function LayoutContent() {
 
           {!isLoadingLibrary && !hasTracks ? (
             <>
-              <Header />
+              <Header title="Pastelplay" />
 
               <div className="grid min-h-[calc(100dvh-80px)] place-items-center px-4 sm:px-6 md:px-10">
                 <div className="space-y-4">
                   {libraryError ? (
-                    <p className="rounded-lg bg-accent-pink/20 px-4 py-3 text-xs text-pastel-700">
-                      {libraryError}
-                    </p>
+                    <ScanErrorNotice
+                      error={libraryError}
+                      failedPaths={scanFailedPaths}
+                    />
                   ) : null}
 
                   <EmptyPlaylist

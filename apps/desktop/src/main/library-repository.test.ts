@@ -11,7 +11,6 @@ describe('library repository', () => {
       title: 'Track',
       artist: 'Artist',
       album: null,
-      coverData: null,
       coverMimeType: null,
       duration: 120000,
       format: 'MPEG',
@@ -36,15 +35,71 @@ describe('library repository', () => {
     const database = { select } as unknown as AppDatabase
     const repository = createLibraryRepository(database)
 
-    const { coverData: _coverData, ...trackWithoutCover } = row
-
     expect(repository.list({ limit: 50, offset: 0 })).toEqual({
       total: 1,
-      tracks: [{ ...trackWithoutCover, coverUrl: null }],
+      tracks: [{ ...row, coverUrl: null }],
     })
     expect(limit).toHaveBeenCalledWith(50)
     expect(offset).toHaveBeenCalledWith(0)
     expect(whereForRows).toHaveBeenCalledWith(undefined)
+    expect(select).not.toHaveBeenCalledWith(
+      expect.objectContaining({ coverData: expect.anything() }),
+    )
+  })
+
+  it('builds an on-demand pastel-cover:// URL for tracks that have a cover, without selecting the cover bytes', () => {
+    const row = {
+      id: 1,
+      path: '/music/track.mp3',
+      title: 'Track',
+      artist: 'Artist',
+      album: null,
+      coverMimeType: 'image/jpeg',
+      duration: 120000,
+      format: 'MPEG',
+      fileSize: 1024,
+      modifiedAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const all = vi
+      .fn()
+      .mockReturnValueOnce([row])
+      .mockReturnValueOnce([{ total: 1 }])
+    const offset = vi.fn(() => ({ all }))
+    const limit = vi.fn(() => ({ offset }))
+    const orderBy = vi.fn(() => ({ limit }))
+    const whereForRows = vi.fn(() => ({ orderBy }))
+    const whereForCount = vi.fn(() => ({ all }))
+    const select = vi
+      .fn()
+      .mockReturnValueOnce({ from: vi.fn(() => ({ where: whereForRows })) })
+      .mockReturnValueOnce({ from: vi.fn(() => ({ where: whereForCount })) })
+    const database = { select } as unknown as AppDatabase
+    const repository = createLibraryRepository(database)
+
+    expect(repository.list({ limit: 50, offset: 0 })).toEqual({
+      total: 1,
+      tracks: [{ ...row, coverUrl: 'pastel-cover://track/1' }],
+    })
+  })
+
+  it('finds the cover bytes and mime type of a track by id', () => {
+    const get = vi.fn(() => ({
+      coverData: Buffer.from([1, 2, 3]),
+      coverMimeType: 'image/png',
+    }))
+    const where = vi.fn(() => ({ get }))
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    const database = { select } as unknown as AppDatabase
+    const repository = createLibraryRepository(database)
+
+    expect(repository.findCoverById(1)).toEqual({
+      coverData: Buffer.from([1, 2, 3]),
+      coverMimeType: 'image/png',
+    })
+    expect(from).toHaveBeenCalledWith(tracks)
   })
 
   it('filters by title or artist when a search term is provided', () => {
@@ -142,6 +197,71 @@ describe('library repository', () => {
     expect(from).toHaveBeenCalledWith(tracks)
   })
 
+  it('finds a full track by id, without a cover url when it has no cover', () => {
+    const row = {
+      id: 1,
+      path: '/music/track.mp3',
+      title: 'Track',
+      artist: 'Artist',
+      album: null,
+      coverMimeType: null,
+      duration: 120000,
+      format: 'MPEG',
+      fileSize: 1024,
+      modifiedAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const get = vi.fn(() => row)
+    const where = vi.fn(() => ({ get }))
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    const database = { select } as unknown as AppDatabase
+    const repository = createLibraryRepository(database)
+
+    expect(repository.findTrackById(1)).toEqual({ ...row, coverUrl: null })
+    expect(from).toHaveBeenCalledWith(tracks)
+  })
+
+  it('finds a full track by id, with a pastel-cover:// url when it has a cover', () => {
+    const row = {
+      id: 1,
+      path: '/music/track.mp3',
+      title: 'Track',
+      artist: 'Artist',
+      album: null,
+      coverMimeType: 'image/jpeg',
+      duration: 120000,
+      format: 'MPEG',
+      fileSize: 1024,
+      modifiedAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const get = vi.fn(() => row)
+    const where = vi.fn(() => ({ get }))
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    const database = { select } as unknown as AppDatabase
+    const repository = createLibraryRepository(database)
+
+    expect(repository.findTrackById(1)).toEqual({
+      ...row,
+      coverUrl: 'pastel-cover://track/1',
+    })
+  })
+
+  it('returns undefined when finding a full track by an id that does not exist', () => {
+    const get = vi.fn(() => undefined)
+    const where = vi.fn(() => ({ get }))
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    const database = { select } as unknown as AppDatabase
+    const repository = createLibraryRepository(database)
+
+    expect(repository.findTrackById(999)).toBeUndefined()
+  })
+
   it('deletes a single track by id', () => {
     const run = vi.fn(() => ({ changes: 1 }))
     const where = vi.fn(() => ({ run }))
@@ -229,7 +349,6 @@ describe('library repository', () => {
       genre: null,
       likedAt: null,
       lastPlayedAt: 1700,
-      coverData: null,
       coverMimeType: null,
       duration: 120000,
       format: 'MPEG',
@@ -247,12 +366,13 @@ describe('library repository', () => {
     const database = { select } as unknown as AppDatabase
     const repository = createLibraryRepository(database)
 
-    const { coverData: _coverData, ...trackWithoutCover } = row
-
     expect(repository.listRecentlyPlayed(10)).toEqual([
-      { ...trackWithoutCover, coverUrl: null },
+      { ...row, coverUrl: null },
     ])
     expect(limit).toHaveBeenCalledWith(10)
     expect(where).toHaveBeenCalledOnce()
+    expect(select).not.toHaveBeenCalledWith(
+      expect.objectContaining({ coverData: expect.anything() }),
+    )
   })
 })

@@ -2,6 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { parseFile } from 'music-metadata'
 import type { LibraryScanProgress, LibraryScanResult } from '../shared/library'
+import { resolveGenre } from './genre'
 import type { LibraryRepository, TrackUpsert } from './library-repository'
 
 const SUPPORTED_EXTENSIONS = new Set(['.mp3', '.wav', '.flac', '.aif', '.aiff'])
@@ -71,7 +72,9 @@ function chunk<T>(items: Array<T>, size: number): Array<Array<T>> {
   return chunks
 }
 
-type FileReadResult = { ok: true; track: TrackUpsert } | { ok: false }
+type FileReadResult =
+  | { ok: true; track: TrackUpsert }
+  | { ok: false; path: string }
 
 export function createLibraryScanner({
   repository,
@@ -86,6 +89,7 @@ export function createLibraryScanner({
     let indexed = 0
     let failed = 0
     let processed = 0
+    const failedPaths: Array<string> = []
 
     for (const batch of chunk(files, batchSize)) {
       const results = await Promise.all(
@@ -103,7 +107,7 @@ export function createLibraryScanner({
                 metadata.common.title?.trim() || basename(path, extname(path)),
               artist: metadata.common.artist?.trim() || 'Artista desconhecido',
               album: metadata.common.album?.trim() || null,
-              genre: metadata.common.genre?.join('; ') || null,
+              genre: resolveGenre(metadata.common.genre, path),
               coverData: cover ? Buffer.from(cover.data) : null,
               coverMimeType: cover?.format || null,
               duration: metadata.format.duration
@@ -116,7 +120,7 @@ export function createLibraryScanner({
 
             return { ok: true, track }
           } catch {
-            return { ok: false }
+            return { ok: false, path }
           } finally {
             processed += 1
             onProgress?.({
@@ -135,6 +139,7 @@ export function createLibraryScanner({
           indexed += 1
         } else {
           failed += 1
+          failedPaths.push(result.path)
         }
       }
     }
@@ -144,6 +149,7 @@ export function createLibraryScanner({
       discovered: files.length,
       indexed,
       failed,
+      failedPaths,
       cancelled: false,
     }
   }
