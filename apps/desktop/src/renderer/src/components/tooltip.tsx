@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  type FocusEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../../../shared/utils'
 
@@ -45,6 +51,10 @@ export function Tooltip({
       return
     }
 
+    // mouseenter e focus chegam juntos num clique: sem cancelar o anterior, o
+    // primeiro temporizador ficava órfão (o hide só cancelava o último) e
+    // abria um tooltip que nunca mais fechava
+    clearTimeout(timeoutRef.current)
     timeoutRef.current = setTimeout(() => {
       const rect = wrapperRef.current?.getBoundingClientRect()
 
@@ -59,6 +69,14 @@ export function Tooltip({
     setPosition(null)
   }
 
+  // Foco só mostra o tooltip quando vem do teclado (Tab); o foco de um clique
+  // não, senão ele ficaria aberto enquanto o item continuasse focado
+  const showOnKeyboardFocus = (event: FocusEvent<HTMLSpanElement>) => {
+    if ((event.target as HTMLElement).matches(':focus-visible')) {
+      show()
+    }
+  }
+
   useEffect(() => () => clearTimeout(timeoutRef.current), [])
 
   return (
@@ -68,7 +86,8 @@ export function Tooltip({
       className={cn('inline-flex', className)}
       onMouseEnter={show}
       onMouseLeave={hide}
-      onFocus={show}
+      onPointerDown={hide}
+      onFocus={showOnKeyboardFocus}
       onBlur={hide}
     >
       {children}
