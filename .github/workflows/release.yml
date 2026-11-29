@@ -15,6 +15,8 @@ name: Release
 #      release (grava "release-as" no release-please-config.json; o próprio
 #      workflow remove depois que a release sai).
 #    - Vazio: só roda o release-please agora, sem esperar o próximo push.
+#    - "Reconstruir tag" (ex.: v0.1.0-beta.3): gera de novo os instaladores de
+#      uma release que já existe e anexa a ela, substituindo os arquivos.
 
 on:
   push:
@@ -23,6 +25,10 @@ on:
     inputs:
       version:
         description: 'Forçar a próxima versão (ex.: 0.2.0 ou 1.0.0). Vazio = decide pelos commits'
+        required: false
+        type: string
+      rebuild_tag:
+        description: 'Reconstruir os instaladores de uma release existente (ex.: v0.1.0-beta.3)'
         required: false
         type: string
 
@@ -73,7 +79,7 @@ jobs:
 
   build:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: needs.release-please.outputs.release_created == 'true' || inputs.rebuild_tag != ''
     strategy:
       fail-fast: false
       matrix:
@@ -87,11 +93,13 @@ jobs:
             # hospedados não trazem. AppImage + deb cobrem o "sem setup extra".
             target: --linux AppImage deb
     runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ inputs.rebuild_tag || needs.release-please.outputs.tag_name }}
     steps:
       - name: Checkout da tag da release
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ env.TAG }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -107,13 +115,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # O electron-builder publica na release em rascunho que o release-please
-      # acabou de criar pra essa tag (publish.releaseType: draft no
-      # electron-builder.yml), anexando os instaladores de cada SO
-      - name: Build and publish
-        run: pnpm build && pnpm --filter pastelplay exec electron-builder ${{ matrix.target }} --publish always
+      # O electron-builder só gera os arquivos. Publicar por ele exige que a
+      # release ainda esteja no mesmo tipo configurado (rascunho), e a do
+      # v0.1.0-beta.3 ficou sem os builds de Mac/Windows porque já estava
+      # publicada quando esses jobs terminaram ("existing type not compatible").
+      # O `gh release upload` anexa em rascunho ou publicada, e --clobber
+      # substitui arquivos de mesmo nome (útil pro "reconstruir tag").
+      - name: Build
+        run: pnpm build && pnpm --filter pastelplay exec electron-builder ${{ matrix.target }} --publish never
+
+      - name: Anexar os instaladores à release
+        shell: bash
+        working-directory: apps/desktop/dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          files=( *.dmg *.zip *.exe *.AppImage *.deb *.blockmap latest*.yml )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::Nenhum instalador encontrado em apps/desktop/dist"
+            exit 1
+          fi
+          printf 'Anexando: %s\n' "${files[@]}"
+          gh release upload "$TAG" "${files[@]}" --clobber --repo "${{ github.repository }}"
 
   # Depois de uma release com versão forçada, remove o "release-as" da config,
   # senão todas as próximas releases tentariam usar a mesma versão

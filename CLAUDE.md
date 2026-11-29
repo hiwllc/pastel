@@ -28,6 +28,11 @@ Automatizado com release-please (`release-please-config.json` + `.release-please
 1. Todo push na `main` atualiza um PR "chore(main): release X" com a próxima versão e o CHANGELOG de `apps/desktop`, gerados das mensagens de commit. Por isso os commits seguem Conventional Commits (`feat:`, `fix:`, `perf:` entram no CHANGELOG).
 2. Merge desse PR → tag `vX` + release **em rascunho** + instaladores de macOS/Windows/Linux anexados. Publicar a release é manual, pelo GitHub (os builds não são assinados).
 3. Botão: Actions → Release → Run workflow. Campo "versão" preenchido força a próxima versão (grava `release-as` na config; o workflow remove sozinho depois da release). Vazio, só roda o release-please na hora.
+4. Campo "reconstruir tag" no mesmo botão (ex.: `v0.1.0-beta.3`): gera de novo os instaladores de uma release existente e anexa a ela, substituindo os arquivos de mesmo nome.
+
+Os instaladores são anexados com `gh release upload --clobber`, não pelo publish do `electron-builder` (que roda com `--publish never`). Motivo: o publish do `electron-builder` só anexa se a release ainda estiver no tipo configurado (`releaseType: draft`). Na `v0.1.0-beta.3` o Linux terminou primeiro e anexou, mas quando os jobs de Mac e Windows terminaram a release já estava publicada, e o `electron-builder` pulou o envio com `existing type not compatible with publishing type ... existingType=release publishingType=draft`, sem falhar o job.
+
+O CI no PR do release-please pode ficar parado em "required approval" e expirar: PRs abertos pelo bot do Actions exigem aprovação pra rodar workflows. Não indica erro: o CI roda de novo na `main` depois do merge.
 
 Versionamento: `versioning: prerelease` enquanto o app está em beta (`0.1.0-beta.2` → `0.1.0-beta.3`). Pra sair do beta, use o botão com a versão final (ex.: `0.1.0` ou `1.0.0`) e, se quiser releases estáveis dali em diante, troque `versioning`/`prerelease` na config.
 
