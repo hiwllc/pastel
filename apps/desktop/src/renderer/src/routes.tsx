@@ -1,6 +1,7 @@
 import { Route } from 'react-router-dom'
 import { Router } from '../../shared/electron-router'
 import { Layout } from './layout'
+import { CloudPage } from './pages/cloud'
 import { HomePage } from './pages/home'
 import { LibraryPage } from './pages/library'
 import { LikedPage } from './pages/liked'
@@ -17,6 +18,7 @@ export function AppRoutes(): React.JSX.Element {
           <Route path="/liked" element={<LikedPage />} />
           <Route path="/playlists" element={<PlaylistsPage />} />
           <Route path="/playlists/:id" element={<PlaylistPage />} />
+          <Route path="/cloud" element={<CloudPage />} />
         </Route>
       }
     />

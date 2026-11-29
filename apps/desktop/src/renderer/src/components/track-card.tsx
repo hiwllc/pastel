@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
 } from 'react'
+import type { CloudTrackStatus } from '../../../shared/cloud'
 import { cn } from '../../../shared/utils'
+import { CloudStatusIcon } from './cloud-status-icon'
 import { DropdownMenu, type DropdownMenuItem } from './dropdown-menu'
 import { PlayingIndicator } from './playing-indicator'
 import { Tooltip } from './tooltip'
@@ -29,6 +31,7 @@ type Props = {
   isLiked?: boolean
   onToggleLike?: () => void
   menuItems?: Array<DropdownMenuItem>
+  cloudStatus?: CloudTrackStatus | null
 }
 
 function duration(ms: number) {
@@ -47,6 +50,7 @@ export function TrackCard({
   isLiked = false,
   onToggleLike,
   menuItems = [],
+  cloudStatus = null,
 }: Props) {
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!onPlay) {
@@ -139,6 +143,8 @@ export function TrackCard({
           {duration(track.duration)}
         </span>
       ) : null}
+
+      <CloudStatusIcon status={cloudStatus} />
 
       {onToggleLike ? (
         <Tooltip label={isLiked ? 'Remover dos favoritos' : 'Favoritar'}>

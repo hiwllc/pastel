@@ -97,6 +97,25 @@ export function initializeDatabase() {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN last_played_at INTEGER')
   }
 
+  for (const column of ['content_hash', 'cloud_status', 'cloud_error']) {
+    const exists = sqlite
+      .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+      .get(column)
+
+    if (!exists) {
+      sqlite.exec(`ALTER TABLE tracks ADD COLUMN ${column} TEXT`)
+    }
+  }
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS cloud_pins (
+      track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (track_id, reason)
+    )
+  `)
+
   backfillGenreFromFolder(sqlite)
 
   return drizzle(sqlite, { schema })

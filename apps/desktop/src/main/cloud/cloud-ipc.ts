@@ -1,0 +1,113 @@
+import type {
+  CloudConnection,
+  CloudConnectParams,
+  CloudConnectResult,
+} from '../../shared/cloud'
+import { type CloudApiClient, CloudApiError } from './api-client'
+import type { CloudConfigStore } from './config-store'
+import type { CloudSyncService } from './sync-service'
+
+type Dependencies = {
+  configStore: CloudConfigStore
+  service: CloudSyncService
+  createClient: (options: { apiUrl: string; token?: string }) => CloudApiClient
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+// Aceita "pastel-api.x.workers.dev" sem esquema; exige https fora do localhost
+// (o token do dispositivo trafega no header)
+export function normalizeApiUrl(raw: string): string {
+  const trimmed = raw.trim()
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`
+
+  let url: URL
+  try {
+    url = new URL(withScheme)
+  } catch {
+    throw new Error('URL da API inválida.')
+  }
+
+  if (url.protocol !== 'https:' && !LOCAL_HOSTS.has(url.hostname)) {
+    throw new Error('A URL da API precisa ser https.')
+  }
+
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+}
+
+function describeConnectError(
+  error: unknown,
+  mode: CloudConnectParams['mode'],
+): string {
+  if (error instanceof CloudApiError) {
+    if (error.status === 401) {
+      return mode === 'bootstrap'
+        ? 'Token de bootstrap incorreto.'
+        : 'Código de pareamento inválido ou expirado.'
+    }
+    return error.message
+  }
+  return error instanceof Error ? error.message : 'Não foi possível conectar.'
+}
+
+export function createCloudIpcHandlers({
+  configStore,
+  service,
+  createClient,
+}: Dependencies) {
+  return {
+    getConnection: async (): Promise<CloudConnection | null> => {
+      const config = await configStore.load()
+      return config
+        ? {
+            apiUrl: config.apiUrl,
+            deviceId: config.deviceId,
+            deviceName: config.deviceName,
+          }
+        : null
+    },
+
+    connect: async (
+      params: CloudConnectParams,
+    ): Promise<CloudConnectResult> => {
+      try {
+        const apiUrl = normalizeApiUrl(params.apiUrl)
+        const deviceName = params.deviceName.trim() || 'Pastelplay'
+        const client = createClient({ apiUrl })
+        const result =
+          params.mode === 'bootstrap'
+            ? await client.bootstrap(params.bootstrapToken.trim(), deviceName)
+            : await client.claimPairingCode(params.pairingCode, deviceName)
+
+        const connection: CloudConnection = {
+          apiUrl,
+          deviceId: result.device.id,
+          deviceName: result.device.name,
+        }
+        await configStore.save({ ...connection, token: result.token })
+        void service.resume()
+        return { ok: true, connection }
+      } catch (error) {
+        return { ok: false, error: describeConnectError(error, params.mode) }
+      }
+    },
+
+    // Revoga o token na API (best-effort) e limpa o estado local de envio
+    disconnect: async (): Promise<void> => {
+      const config = await configStore.load()
+      if (config) {
+        await createClient({ apiUrl: config.apiUrl, token: config.token })
+          .revokeDevice(config.deviceId)
+          .catch(() => {})
+      }
+      await configStore.clear()
+      service.reset()
+    },
+
+    listStatuses: async () => service.listStatuses(),
+    enqueueTrack: async (trackId: number) => service.enqueueTrack(trackId),
+    removeTrack: (trackId: number) => service.removeTrack(trackId),
+  }
+}

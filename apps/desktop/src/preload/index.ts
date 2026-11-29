@@ -1,4 +1,5 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron'
+import type { CloudTrackStatus } from '../shared/cloud'
 import { type AppApi, IPC_CHANNELS } from '../shared/ipc'
 import type { LibraryScanProgress } from '../shared/library'
 import type { PlayerTrayCommand } from '../shared/player'
@@ -66,6 +67,26 @@ const api: AppApi = {
   },
   system: {
     getUserName: () => ipcRenderer.invoke(IPC_CHANNELS.systemGetUserName),
+  },
+  cloud: {
+    getConnection: () => ipcRenderer.invoke(IPC_CHANNELS.cloudGetConnection),
+    connect: (params) => ipcRenderer.invoke(IPC_CHANNELS.cloudConnect, params),
+    disconnect: () => ipcRenderer.invoke(IPC_CHANNELS.cloudDisconnect),
+    listStatuses: () => ipcRenderer.invoke(IPC_CHANNELS.cloudListStatuses),
+    enqueueTrack: (trackId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudEnqueueTrack, trackId),
+    removeTrack: (trackId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudRemoveTrack, trackId),
+    onStatusChanged: (callback) => {
+      // Desembrulha o IpcRendererEvent (não clonável pelo contextBridge)
+      const listener = (_event: IpcRendererEvent, status: CloudTrackStatus) =>
+        callback(status)
+
+      ipcRenderer.on(IPC_CHANNELS.cloudStatusChanged, listener)
+
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.cloudStatusChanged, listener)
+    },
   },
 }
 

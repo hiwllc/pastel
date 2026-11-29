@@ -1,4 +1,10 @@
 import type {
+  CloudConnection,
+  CloudConnectParams,
+  CloudConnectResult,
+  CloudTrackStatus,
+} from './cloud'
+import type {
   LibraryGenre,
   LibraryListParams,
   LibraryListResult,
@@ -36,6 +42,13 @@ export const IPC_CHANNELS = {
   playerStateChanged: 'player:stateChanged',
   playerCommand: 'player:command',
   systemGetUserName: 'system:getUserName',
+  cloudGetConnection: 'cloud:getConnection',
+  cloudConnect: 'cloud:connect',
+  cloudDisconnect: 'cloud:disconnect',
+  cloudListStatuses: 'cloud:listStatuses',
+  cloudEnqueueTrack: 'cloud:enqueueTrack',
+  cloudRemoveTrack: 'cloud:removeTrack',
+  cloudStatusChanged: 'cloud:statusChanged',
 } as const
 
 export type AppApi = {
@@ -76,5 +89,17 @@ export type AppApi = {
   }
   system: {
     getUserName: () => Promise<string>
+  }
+  cloud: {
+    getConnection: () => Promise<CloudConnection | null>
+    connect: (params: CloudConnectParams) => Promise<CloudConnectResult>
+    disconnect: () => Promise<void>
+    listStatuses: () => Promise<Array<CloudTrackStatus>>
+    enqueueTrack: (trackId: number) => Promise<void>
+    removeTrack: (trackId: number) => Promise<void>
+    // Push do main a cada mudança de status de uma faixa (fila, envio, erro)
+    onStatusChanged: (
+      callback: (status: CloudTrackStatus) => void,
+    ) => () => void
   }
 }

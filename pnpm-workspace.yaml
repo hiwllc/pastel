@@ -11,5 +11,7 @@ allowBuilds:
   esbuild: true
   # runtime local do `wrangler dev` (apps/api)
   workerd: true
+  # baixa o binário do ffmpeg do SO na instalação (apps/desktop, envio pra nuvem)
+  ffmpeg-static: true
 
 shamefullyHoist: true

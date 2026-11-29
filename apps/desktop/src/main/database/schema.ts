@@ -1,4 +1,10 @@
-import { blob, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import {
+  blob,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core'
 
 export const tracks = sqliteTable('tracks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -17,7 +23,27 @@ export const tracks = sqliteTable('tracks', {
   modifiedAt: integer('modified_at').notNull(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
+  // SHA-256 do arquivo original: id da faixa na nuvem (calculado no 1º envio)
+  contentHash: text('content_hash'),
+  // null = fora da nuvem; 'queued' | 'uploading' | 'synced' | 'error'
+  cloudStatus: text('cloud_status'),
+  cloudError: text('cloud_error'),
 })
+
+// Motivos de uma faixa estar na nuvem ('track' = enviada avulsa,
+// 'playlist:<id>' = playlist sincronizada). Ela só sai do R2 quando o último
+// motivo sai.
+export const cloudPins = sqliteTable(
+  'cloud_pins',
+  {
+    trackId: integer('track_id')
+      .notNull()
+      .references(() => tracks.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.trackId, table.reason] })],
+)
 
 export const playlists = sqliteTable('playlists', {
   id: integer('id').primaryKey({ autoIncrement: true }),

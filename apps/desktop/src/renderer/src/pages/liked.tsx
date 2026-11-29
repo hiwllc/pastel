@@ -9,10 +9,12 @@ import {
   useState,
 } from 'react'
 import type { LibraryTrack } from '../../../shared/library'
+import { useCloud } from '../cloud-context'
 import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { useCloudMenuItems } from '../use-cloud-menu-items'
 
 const PAGE_SIZE = 50
 const ESTIMATED_ROW_HEIGHT = 64
@@ -22,6 +24,8 @@ const LOAD_MORE_THRESHOLD = 5
 export function LikedPage() {
   const { toggleLiked, subscribeLikedChange } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
+  const buildCloudItems = useCloudMenuItems()
+  const { getStatus: getCloudStatus } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
 
   const [tracks, setTracks] = useState<Array<LibraryTrack>>([])
@@ -215,7 +219,11 @@ export function LikedPage() {
                       onToggleLike={() => {
                         void handleUnlike(track.id)
                       }}
-                      menuItems={[buildAddToPlaylistItem(track.id)]}
+                      cloudStatus={getCloudStatus(track.id)}
+                      menuItems={[
+                        buildAddToPlaylistItem(track.id),
+                        ...buildCloudItems(track.id),
+                      ]}
                     />
                   </div>
                 )

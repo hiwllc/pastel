@@ -14,11 +14,13 @@ import {
 } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { LibraryTrack } from '../../../shared/library'
+import { useCloud } from '../cloud-context'
 import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
 import { usePlaylists } from '../playlist-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { useCloudMenuItems } from '../use-cloud-menu-items'
 
 const ESTIMATED_ROW_HEIGHT = 64
 
@@ -35,6 +37,8 @@ export function PlaylistPage() {
   } = usePlaylists()
   const { currentTrack, isPlaying, play } = usePlayer()
   const { toggleLiked, subscribeLikedChange } = useLibrary()
+  const buildCloudItems = useCloudMenuItems()
+  const { getStatus: getCloudStatus } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem({
     excludePlaylistId: playlistId,
   })
@@ -304,8 +308,10 @@ export function PlaylistPage() {
                       onToggleLike={() => {
                         void handleToggleLike(track.id)
                       }}
+                      cloudStatus={getCloudStatus(track.id)}
                       menuItems={[
                         buildAddToPlaylistItem(track.id),
+                        ...buildCloudItems(track.id),
                         ...(trueIndex > 0
                           ? [
                               {

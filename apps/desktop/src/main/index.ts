@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
@@ -10,12 +13,15 @@ import {
   type MenuItemConstructorOptions,
   nativeImage,
   protocol,
+  safeStorage,
   shell,
   Tray,
 } from 'electron'
+import ffmpegStatic from 'ffmpeg-static'
 import icon from '../../resources/icon.png?asset'
 import trayIconColor from '../../resources/trayIcon.png?asset'
 import trayIconTemplate from '../../resources/trayIconTemplate.png?asset'
+import type { CloudConnectParams, CloudTrackStatus } from '../shared/cloud'
 import { COVER_PROTOCOL_SCHEME } from '../shared/cover'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
@@ -28,6 +34,13 @@ import {
   type PlayerTrayCommand,
   type TrayPlayerState,
 } from '../shared/player'
+import { createCloudApiClient } from './cloud/api-client'
+import { createCloudIpcHandlers } from './cloud/cloud-ipc'
+import { createCloudRepository } from './cloud/cloud-repository'
+import { createCloudConfigStore } from './cloud/config-store'
+import { hashFile } from './cloud/hash'
+import { createCloudSyncService } from './cloud/sync-service'
+import { createTranscoder, resolveFfmpegPath } from './cloud/transcoder'
 import { createCoverProtocolHandler } from './cover-protocol'
 import { initializeDatabase } from './database'
 import { createIpcHandlers } from './ipc-handlers'
@@ -127,6 +140,50 @@ app.whenReady().then(() => {
   const playlistRepository = createPlaylistRepository(database)
   const scanLibrary = createLibraryScanner({ repository })
 
+  // ---------- nuvem (envio seletivo pra apps/api) ----------
+  const cloudConfigPath = join(app.getPath('userData'), 'cloud.json')
+  const cloudConfigStore = createCloudConfigStore({
+    readFile: () => readFile(cloudConfigPath, 'utf8').catch(() => null),
+    writeFile: (contents) =>
+      writeFile(cloudConfigPath, contents, { mode: 0o600 }),
+    removeFile: () => rm(cloudConfigPath, { force: true }),
+    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (value) => safeStorage.encryptString(value).toString('base64'),
+    decrypt: (value) => safeStorage.decryptString(Buffer.from(value, 'base64')),
+  })
+  const cloudTempDir = join(app.getPath('temp'), 'pastelplay-cloud')
+  mkdirSync(cloudTempDir, { recursive: true })
+  const cloudService = createCloudSyncService({
+    repository: createCloudRepository(database),
+    getClient: async () => {
+      const config = await cloudConfigStore.load()
+      return config
+        ? createCloudApiClient({ apiUrl: config.apiUrl, token: config.token })
+        : null
+    },
+    hashFile,
+    // Resolvido só no primeiro envio: sem ffmpeg pro SO, só o envio falha
+    transcode: (input, output) =>
+      createTranscoder({ ffmpegPath: resolveFfmpegPath(ffmpegStatic), spawn })(
+        input,
+        output,
+      ),
+    tempDir: cloudTempDir,
+    readFile: async (path) => new Uint8Array(await readFile(path)),
+    removeFile: (path) => rm(path, { force: true }),
+    notify: (status: CloudTrackStatus) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.cloudStatusChanged, status)
+      }
+    },
+    now: Date.now,
+  })
+  const cloudHandlers = createCloudIpcHandlers({
+    configStore: cloudConfigStore,
+    service: cloudService,
+    createClient: createCloudApiClient,
+  })
+
   protocol.handle(
     MEDIA_PROTOCOL_SCHEME,
     createMediaProtocolHandler({ repository }),
@@ -171,6 +228,23 @@ app.whenReady().then(() => {
 
   ipcMain.handle(IPC_CHANNELS.ping, ipcHandlers.ping)
   ipcMain.handle(IPC_CHANNELS.systemGetUserName, ipcHandlers.getUserName)
+  ipcMain.handle(IPC_CHANNELS.cloudGetConnection, () =>
+    cloudHandlers.getConnection(),
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.cloudConnect,
+    (_event, params: CloudConnectParams) => cloudHandlers.connect(params),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudDisconnect, () => cloudHandlers.disconnect())
+  ipcMain.handle(IPC_CHANNELS.cloudListStatuses, () =>
+    cloudHandlers.listStatuses(),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudEnqueueTrack, (_event, trackId: number) =>
+    cloudHandlers.enqueueTrack(trackId),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudRemoveTrack, (_event, trackId: number) =>
+    cloudHandlers.removeTrack(trackId),
+  )
   ipcMain.handle(
     IPC_CHANNELS.libraryList,
     (_event, params: LibraryListParams) => ipcHandlers.listLibrary(params),
@@ -245,6 +319,8 @@ app.whenReady().then(() => {
 
   createWindow()
   createTray()
+  // Retoma envios que ficaram pela metade quando o app fechou
+  void cloudService.resume()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(buildApplicationMenuTemplate()),
   )

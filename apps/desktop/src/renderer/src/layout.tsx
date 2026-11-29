@@ -1,4 +1,5 @@
 import {
+  Cloud,
   Heart,
   HouseSimple,
   ListPlus,
@@ -17,6 +18,7 @@ import {
 } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { cn } from '../../shared/utils'
+import { CloudProvider } from './cloud-context'
 import { EmptyPlaylist } from './components/empty-playlist'
 import { Header } from './components/header'
 import { Player } from './components/player'
@@ -53,6 +55,11 @@ const MENU_ITEMS: NavigationType = [
     url: '/playlists',
     icon: <PlaylistIcon size={12} />,
   },
+  {
+    title: 'Nuvem',
+    url: '/cloud',
+    icon: <Cloud size={12} />,
+  },
 ]
 
 function formatScanPath(path: string): string {
@@ -68,7 +75,9 @@ export function Layout() {
     <LibraryProvider>
       <PlayerProvider>
         <PlaylistProvider>
-          <LayoutContent />
+          <CloudProvider>
+            <LayoutContent />
+          </CloudProvider>
         </PlaylistProvider>
       </PlayerProvider>
     </LibraryProvider>

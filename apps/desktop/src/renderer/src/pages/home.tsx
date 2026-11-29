@@ -3,17 +3,21 @@ import { TrackCard } from '@renderer/components/track-card'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { LibraryTrack } from '../../../shared/library'
+import { useCloud } from '../cloud-context'
 import { getGreeting } from '../greeting'
 import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { getPlaylistColor } from '../playlist-color'
 import { usePlaylists } from '../playlist-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { useCloudMenuItems } from '../use-cloud-menu-items'
 
 const RECENTLY_PLAYED_LIMIT = 10
 
 export function HomePage() {
   const { playlists } = usePlaylists()
+  const buildCloudItems = useCloudMenuItems()
+  const { getStatus: getCloudStatus } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
   const { toggleLiked, subscribeLikedChange } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
@@ -169,7 +173,11 @@ export function HomePage() {
                     onToggleLike={() => {
                       void handleToggleLike(track.id)
                     }}
-                    menuItems={[buildAddToPlaylistItem(track.id)]}
+                    cloudStatus={getCloudStatus(track.id)}
+                    menuItems={[
+                      buildAddToPlaylistItem(track.id),
+                      ...buildCloudItems(track.id),
+                    ]}
                   />
                 ))}
               </div>

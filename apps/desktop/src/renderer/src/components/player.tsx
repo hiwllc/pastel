@@ -19,6 +19,7 @@ import { cn } from '../../../shared/utils'
 import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { useCloudMenuItems } from '../use-cloud-menu-items'
 import { DropdownMenu } from './dropdown-menu'
 import { Tooltip } from './tooltip'
 
@@ -56,6 +57,7 @@ export function Player() {
   } = usePlayer()
   const { deleteTrack } = useLibrary()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
+  const buildCloudItems = useCloudMenuItems()
 
   const progressRef = useRef<HTMLDivElement>(null)
   const volumeRef = useRef<HTMLDivElement>(null)
@@ -200,6 +202,7 @@ export function Player() {
               placement="top"
               items={[
                 buildAddToPlaylistItem(currentTrack.id),
+                ...buildCloudItems(currentTrack.id),
                 {
                   key: 'delete',
                   label: 'Remover da biblioteca',

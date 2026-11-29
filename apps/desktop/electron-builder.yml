@@ -11,6 +11,8 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
   - resources/**
+  # binário do ffmpeg precisa existir como arquivo de verdade pra ser executado
+  - node_modules/ffmpeg-static/**
 win:
   executableName: pastelplay
 nsis:

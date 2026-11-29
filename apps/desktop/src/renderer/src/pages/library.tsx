@@ -6,10 +6,12 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { FolderOpen } from 'phosphor-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '../../../shared/utils'
+import { useCloud } from '../cloud-context'
 import { useLibrary } from '../library-context'
 import { useMainScrollRef } from '../main-scroll-context'
 import { usePlayer } from '../player-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
+import { useCloudMenuItems } from '../use-cloud-menu-items'
 
 const ESTIMATED_ROW_HEIGHT = 64
 const GENRE_CHIP_CLASS =
@@ -44,6 +46,8 @@ export function LibraryPage() {
     toggleLiked,
   } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
+  const buildCloudItems = useCloudMenuItems()
+  const { getStatus: getCloudStatus } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
 
   const mainScrollRef = useMainScrollRef()
@@ -216,8 +220,10 @@ export function LibraryPage() {
                       isPlaying={isPlaying}
                       isLiked={track.likedAt !== null}
                       onToggleLike={() => toggleLiked(track.id)}
+                      cloudStatus={getCloudStatus(track.id)}
                       menuItems={[
                         buildAddToPlaylistItem(track.id),
+                        ...buildCloudItems(track.id),
                         {
                           key: 'delete',
                           label: 'Remover da biblioteca',
