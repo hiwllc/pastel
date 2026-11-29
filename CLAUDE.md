@@ -7,12 +7,16 @@ Monorepo do Pastel (repositório `hiwllc/pastel`). Cada app tem seu próprio `CL
 ```
 apps/
   desktop/   Pastelplay — player local em Electron + React (pacote `pastelplay`). Ver apps/desktop/CLAUDE.md
+  api/       API do Pastel na nuvem — Cloudflare Workers + Hono + D1 + R2 (pacote `@pastel/api`). Ver apps/api/CLAUDE.md
   radio/     pastel-radio — rádio pessoal em Express que toca o set de trance pelo navegador. Ver apps/radio/CLAUDE.md
-packages/    (vazio por enquanto) — pacotes compartilhados, ex. `shared` com os tipos de faixa/playlist
+packages/
+  shared/    `@pastel/shared` — contrato HTTP da API (tipos + limites), TS puro exportado sem build
 spikes/      testes descartáveis; pwa-audio validou a PWA no iPhone (fase 0 do plano de nuvem)
 ```
 
-Planejados (fase 1 em diante do plano "Pastel na nuvem — plano de arquitetura"): `apps/api` (Cloudflare Workers + Hono + D1), `apps/web` (PWA) e `packages/shared` (tipos usados pelos três).
+Planejado (fase 3 do plano "Pastel na nuvem — plano de arquitetura"): `apps/web` (PWA). Na fase 2 o desktop passa a importar `@pastel/shared` pra enviar a biblioteca à API; hoje ele ainda tem os tipos locais próprios em `apps/desktop/src/shared` (ids numéricos do SQLite local, que não são os mesmos da nuvem).
+
+`@pastel/shared` exporta `./src/index.ts` direto (`exports` no package.json), sem etapa de build: quem importa (wrangler/esbuild, Vite, electron-vite) compila o TS. Dependência por `workspace:*`.
 
 ## Workspace
 

@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pastel-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pastel",
+      // Trocar pelo id que o `wrangler d1 create pastel` devolver
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      // Bucket PRIVADO (sem acesso público): tudo passa por URL assinada
+      "bucket_name": "pastel-media"
+    }
+  ],
+  "vars": {
+    // "r2": URLs assinadas direto pro R2 (produção).
+    // "local": URLs pra rotas /dev-storage do próprio Worker, servidas pelo
+    // binding MEDIA (o `wrangler dev` simula o R2 em disco). Permite testar
+    // tudo sem credenciais da Cloudflare.
+    "STORAGE_MODE": "r2",
+    "R2_BUCKET_NAME": "pastel-media",
+    // Origens do app web liberadas no CORS, separadas por vírgula
+    "ALLOWED_ORIGINS": "http://localhost:5173"
+  }
+}

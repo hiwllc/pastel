@@ -1,0 +1,30 @@
+{
+  "name": "@pastel/api",
+  "private": true,
+  "version": "0.0.0",
+  "description": "API do Pastel na nuvem: Cloudflare Workers + Hono + D1 + R2",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply pastel --local",
+    "db:migrate:remote": "wrangler d1 migrations apply pastel --remote",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pastel/shared": "workspace:*",
+    "aws4fetch": "^1.0.20",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.8",
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "@types/node": "^22.19.21",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15",
+    "wrangler": "^4.169.0"
+  }
+}

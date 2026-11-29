@@ -1,0 +1,122 @@
+// Contrato HTTP da API do Pastel na nuvem (apps/api). Tipos puros, sem
+// dependência de runtime: o desktop (Electron), o app web e o Worker importam
+// daqui pra não divergirem no formato dos dados.
+
+// SHA-256 (hex, minúsculo) do arquivo de áudio ORIGINAL: mesma faixa = mesmo
+// id em qualquer dispositivo, e um re-scan ou pasta movida não reenvia nada
+export type TrackId = string
+
+export type CloudTrack = {
+  id: TrackId
+  title: string
+  artist: string
+  album: string | null
+  genre: string | null
+  durationMs: number | null
+  // Tamanho do áudio comprimido no storage (não do original)
+  sizeBytes: number | null
+  hasAudio: boolean
+  hasCover: boolean
+  likedAt: number | null
+  lastPlayedAt: number | null
+  updatedAt: number
+  // Soft delete: a faixa continua aparecendo no sync pros outros dispositivos
+  // saberem que ela foi removida
+  deletedAt: number | null
+}
+
+export type TrackMetadataInput = {
+  title: string
+  artist: string
+  album?: string | null
+  genre?: string | null
+  durationMs?: number | null
+  likedAt?: number | null
+  lastPlayedAt?: number | null
+}
+
+export type TrackListResponse = {
+  tracks: Array<CloudTrack>
+  // Passar de volta como `updatedSince` no próximo pedido de sync
+  serverTime: number
+}
+
+export type UploadKind = 'audio' | 'cover'
+
+export type UploadUrlRequest = {
+  kind: UploadKind
+  contentType: string
+  sizeBytes: number
+}
+
+export type UploadCompleteRequest = {
+  kind: UploadKind
+}
+
+export type SignedUrl = {
+  url: string
+  method: 'GET' | 'PUT'
+  expiresAt: number
+  // Headers que o cliente PRECISA mandar junto (fazem parte da assinatura)
+  headers: Record<string, string>
+}
+
+export type Device = {
+  id: string
+  name: string
+  createdAt: number
+  lastSeenAt: number | null
+  // true no dispositivo que fez a requisição
+  current: boolean
+}
+
+export type DeviceTokenResponse = {
+  device: Device
+  // Mostrado uma única vez: o servidor guarda só o hash
+  token: string
+}
+
+export type BootstrapRequest = {
+  deviceName: string
+}
+
+export type PairingCodeResponse = {
+  code: string
+  expiresAt: number
+}
+
+export type PairingClaimRequest = {
+  code: string
+  deviceName: string
+}
+
+export type ApiErrorCode =
+  | 'unauthorized'
+  | 'not_found'
+  | 'invalid_request'
+  | 'upload_missing'
+  | 'too_large'
+  | 'unsupported_media_type'
+  | 'internal'
+
+export type ApiError = {
+  error: {
+    code: ApiErrorCode
+    message: string
+  }
+}
+
+export const AUDIO_CONTENT_TYPES = [
+  'audio/mp4',
+  'audio/aac',
+  'audio/mpeg',
+] as const
+export const COVER_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const
+
+// AAC 192 kbps dá ~1,4 MB/min: 100 MB cobre mixes de mais de uma hora
+export const MAX_AUDIO_BYTES = 100 * 1024 * 1024
+export const MAX_COVER_BYTES = 2 * 1024 * 1024

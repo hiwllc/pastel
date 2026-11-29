@@ -9,5 +9,7 @@ allowBuilds:
   electron: true
   electron-winstaller: true
   esbuild: true
+  # runtime local do `wrangler dev` (apps/api)
+  workerd: true
 
 shamefullyHoist: true

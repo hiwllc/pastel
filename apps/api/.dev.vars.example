@@ -1,0 +1,19 @@
+# Copie pra .dev.vars (fora do git) pra rodar `wrangler dev`.
+# Em produção, cada um vira um secret: `wrangler secret put NOME`.
+
+# No `wrangler dev`, serve o áudio pelo próprio Worker (rotas /dev-storage),
+# sem precisar de credenciais do R2. Em produção fica "r2" (wrangler.jsonc).
+STORAGE_MODE=local
+
+# Libera o POST /v1/auth/bootstrap, que cria o primeiro dispositivo.
+# Gere com: openssl rand -base64 32
+BOOTSTRAP_TOKEN=troque-por-um-valor-aleatorio
+
+# Credenciais S3 do R2 (R2 → Manage API tokens → permissão "Object Read & Write"
+# só no bucket pastel-media). Não precisam existir com STORAGE_MODE=local.
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+
+# Assina as URLs do modo local (/dev-storage). Qualquer valor aleatório.
+LOCAL_SIGNING_SECRET=troque-por-outro-valor-aleatorio
