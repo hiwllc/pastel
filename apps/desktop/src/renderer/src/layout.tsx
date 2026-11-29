@@ -18,11 +18,12 @@ import {
 } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { cn } from '../../shared/utils'
-import { CloudProvider } from './cloud-context'
+import { CloudProvider, useCloud } from './cloud-context'
 import { EmptyPlaylist } from './components/empty-playlist'
 import { Header } from './components/header'
 import { Player } from './components/player'
 import { PlayingIndicator } from './components/playing-indicator'
+import { PlaylistCloudIcon } from './components/playlist-cloud-status'
 import { ScanErrorNotice } from './components/scan-error-notice'
 import { Tooltip } from './components/tooltip'
 import { LibraryProvider, useLibrary } from './library-context'
@@ -98,6 +99,14 @@ function LayoutContent() {
   } = useLibrary()
   const { playlists, error: playlistsError, createPlaylist } = usePlaylists()
   const { currentTrack, isPlaying, sourcePlaylist } = usePlayer()
+  const { statuses: cloudStatuses, getPlaylistStatus } = useCloud()
+  // Faixas na fila ou subindo agora: badge no item "Nuvem" do menu
+  let cloudPending = 0
+  for (const status of cloudStatuses.values()) {
+    if (status.status === 'queued' || status.status === 'uploading') {
+      cloudPending += 1
+    }
+  }
   const hasTracks = hasAnyTracks
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false)
   const [newPlaylistName, setNewPlaylistName] = useState('')
@@ -199,7 +208,11 @@ function LayoutContent() {
             {MENU_ITEMS.map((item) => (
               <Tooltip
                 key={item.url}
-                label={item.title}
+                label={
+                  item.url === '/cloud' && cloudPending > 0
+                    ? `${item.title} (${cloudPending} enviando)`
+                    : item.title
+                }
                 placement="right"
                 disabled={!isSidebarCollapsed}
                 className="block w-full"
@@ -209,7 +222,7 @@ function LayoutContent() {
                   aria-label={isSidebarCollapsed ? item.title : undefined}
                   className={({ isActive }) =>
                     cn(
-                      'text-sm px-3 py-2 flex items-center gap-2 text-pastel-500 rounded-sm hover:bg-pastel-200 hover:text-pastel-700 transition-colors',
+                      'relative text-sm px-3 py-2 flex items-center gap-2 text-pastel-500 rounded-sm hover:bg-pastel-200 hover:text-pastel-700 transition-colors',
                       {
                         'bg-pastel-200 text-pastel-700': isActive,
                         'justify-center px-0': isSidebarCollapsed,
@@ -219,6 +232,15 @@ function LayoutContent() {
                 >
                   {item.icon ? item.icon : null}
                   {isSidebarCollapsed ? null : item.title}
+                  {item.url === '/cloud' && cloudPending > 0 ? (
+                    isSidebarCollapsed ? (
+                      <span className="absolute top-1.5 right-4 size-1.5 rounded-full bg-accent-pink-text" />
+                    ) : (
+                      <span className="ml-auto rounded-full bg-pastel-300 px-1.5 text-[10px] leading-4 text-pastel-700">
+                        {cloudPending}
+                      </span>
+                    )
+                  ) : null}
                 </NavLink>
               </Tooltip>
             ))}
@@ -249,17 +271,11 @@ function LayoutContent() {
                       )}
                     />
                     <span className="min-w-0 truncate">{playlist.name}</span>
-                    {sourcePlaylist?.id === playlist.id ? (
-                      isPlaying ? (
-                        <PlayingIndicator className="ml-auto shrink-0 text-pastel-700" />
-                      ) : (
-                        <Play
-                          size={12}
-                          weight="fill"
-                          className="ml-auto shrink-0 text-pastel-500"
-                        />
-                      )
-                    ) : null}
+                    <PlaylistSidebarIndicators
+                      cloudStatus={getPlaylistStatus(playlist.id)}
+                      isSource={sourcePlaylist?.id === playlist.id}
+                      isPlaying={isPlaying}
+                    />
                   </NavLink>
                 ))}
 
@@ -377,5 +393,36 @@ function LayoutContent() {
         </MainScrollContext.Provider>
       </main>
     </div>
+  )
+}
+
+// À direita do nome da playlist na sidebar: estado na nuvem e se é a playlist
+// tocando agora (barrinhas tocando, play parado)
+function PlaylistSidebarIndicators({
+  cloudStatus,
+  isSource,
+  isPlaying,
+}: {
+  cloudStatus: ReturnType<ReturnType<typeof useCloud>['getPlaylistStatus']>
+  isSource: boolean
+  isPlaying: boolean
+}) {
+  if (!cloudStatus && !isSource) {
+    return null
+  }
+
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+      {cloudStatus ? (
+        <PlaylistCloudIcon status={cloudStatus} className="text-pastel-400" />
+      ) : null}
+      {isSource ? (
+        isPlaying ? (
+          <PlayingIndicator className="text-pastel-700" />
+        ) : (
+          <Play size={12} weight="fill" className="text-pastel-500" />
+        )
+      ) : null}
+    </span>
   )
 }

@@ -72,6 +72,21 @@ export function createCloudSyncService(deps: Dependencies) {
   const trackQueue: Array<number> = []
   let draining: Promise<void> | null = null
 
+  const buildPlaylistStatus = (playlistId: number): CloudPlaylistStatus => ({
+    playlistId,
+    ...deps.repository.getPlaylistStatus(playlistId),
+    progress: deps.repository.getPlaylistProgress(playlistId),
+  })
+
+  const emitPlaylist = (
+    playlistId: number,
+    status: CloudSyncStatus | null,
+    error: string | null = null,
+  ) => {
+    deps.repository.setPlaylistStatus(playlistId, status, error)
+    deps.notifyPlaylist(buildPlaylistStatus(playlistId))
+  }
+
   const emit = (
     trackId: number,
     status: CloudSyncStatus | null,
@@ -80,15 +95,16 @@ export function createCloudSyncService(deps: Dependencies) {
   ) => {
     deps.repository.setStatus(trackId, status, error)
     deps.notify({ trackId, status, stage, error })
-  }
 
-  const emitPlaylist = (
-    playlistId: number,
-    status: CloudSyncStatus | null,
-    error: string | null = null,
-  ) => {
-    deps.repository.setPlaylistStatus(playlistId, status, error)
-    deps.notifyPlaylist({ playlistId, status, error })
+    // O progresso das playlists só muda quando a faixa troca de estado, não a
+    // cada etapa do envio (preparando → comprimindo → enviando)
+    if (stage === null || stage === 'preparing') {
+      for (const playlistId of deps.repository.listSyncedPlaylistIdsWithTrack(
+        trackId,
+      )) {
+        deps.notifyPlaylist(buildPlaylistStatus(playlistId))
+      }
+    }
   }
 
   const uploadObject = async (
@@ -410,7 +426,12 @@ export function createCloudSyncService(deps: Dependencies) {
       }
 
       deps.repository.setPlaylistCloudId(playlistId, null)
-      deps.notifyPlaylist({ playlistId, status: null, error: null })
+      deps.notifyPlaylist({
+        playlistId,
+        status: null,
+        error: null,
+        progress: { total: 0, synced: 0, failed: 0 },
+      })
       scheduleMeta({ kind: 'deletePlaylist', cloudId: playlist.cloudId })
 
       for (const track of playlist.tracks) {
@@ -506,7 +527,7 @@ export function createCloudSyncService(deps: Dependencies) {
       deps.repository.listStatuses().map((row) => ({ ...row, stage: null })),
 
     listPlaylistStatuses: (): Array<CloudPlaylistStatus> =>
-      deps.repository.listPlaylistStatuses(),
+      deps.repository.listSyncedPlaylistIds().map(buildPlaylistStatus),
 
     reset: () => {
       metaQueue.length = 0

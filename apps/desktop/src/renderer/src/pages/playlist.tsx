@@ -214,10 +214,7 @@ export function PlaylistPage() {
               {playlist.trackCount === 1 ? 'música' : 'músicas'}
             </p>
             {playlistCloudStatus ? (
-              <PlaylistCloudStatus
-                status={playlistCloudStatus}
-                tracks={tracks}
-              />
+              <PlaylistCloudStatus status={playlistCloudStatus} />
             ) : null}
           </div>
 

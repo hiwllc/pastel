@@ -1,5 +1,5 @@
-import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm'
-import type { CloudSyncStatus } from '../../shared/cloud'
+import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import type { CloudPlaylistProgress, CloudSyncStatus } from '../../shared/cloud'
 import type { AppDatabase } from '../database'
 import {
   cloudPins,
@@ -178,20 +178,43 @@ export function createCloudRepository(database: AppDatabase) {
         .where(eq(playlists.id, id))
         .run()
     },
-    listPlaylistStatuses: () =>
-      database
+    getPlaylistStatus: (
+      id: number,
+    ): { status: CloudSyncStatus | null; error: string | null } => {
+      const row = database
+        .select({ status: playlists.cloudStatus, error: playlists.cloudError })
+        .from(playlists)
+        .where(eq(playlists.id, id))
+        .get()
+      return {
+        status: (row?.status as CloudSyncStatus | null | undefined) ?? null,
+        error: row?.error ?? null,
+      }
+    },
+    getPlaylistProgress: (id: number): CloudPlaylistProgress => {
+      const row = database
         .select({
-          playlistId: playlists.id,
-          status: playlists.cloudStatus,
-          error: playlists.cloudError,
+          total: count(),
+          synced: sql<number>`coalesce(sum(${tracks.cloudStatus} = 'synced'), 0)`,
+          failed: sql<number>`coalesce(sum(${tracks.cloudStatus} = 'error'), 0)`,
         })
+        .from(playlistTracks)
+        .innerJoin(tracks, eq(tracks.id, playlistTracks.trackId))
+        .where(eq(playlistTracks.playlistId, id))
+        .get()
+      return {
+        total: row?.total ?? 0,
+        synced: Number(row?.synced ?? 0),
+        failed: Number(row?.failed ?? 0),
+      }
+    },
+    listSyncedPlaylistIds: (): Array<number> =>
+      database
+        .select({ id: playlists.id })
         .from(playlists)
         .where(isNotNull(playlists.cloudId))
-        .all() as Array<{
-        playlistId: number
-        status: CloudSyncStatus | null
-        error: string | null
-      }>,
+        .all()
+        .map((row) => row.id),
     listPendingPlaylistIds: (): Array<number> =>
       database
         .select({ id: playlists.id })

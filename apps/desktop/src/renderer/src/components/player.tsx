@@ -16,10 +16,12 @@ import {
   useState,
 } from 'react'
 import { cn } from '../../../shared/utils'
+import { useCloud } from '../cloud-context'
 import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { useAddToPlaylistMenuItem } from '../use-add-to-playlist-menu-item'
 import { useCloudMenuItems } from '../use-cloud-menu-items'
+import { CloudStatusIcon } from './cloud-status-icon'
 import { DropdownMenu } from './dropdown-menu'
 import { Tooltip } from './tooltip'
 
@@ -58,6 +60,7 @@ export function Player() {
   const { deleteTrack } = useLibrary()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
   const buildCloudItems = useCloudMenuItems()
+  const { getStatus: getCloudStatus } = useCloud()
 
   const progressRef = useRef<HTMLDivElement>(null)
   const volumeRef = useRef<HTMLDivElement>(null)
@@ -169,6 +172,10 @@ export function Player() {
             </small>
           ) : null}
         </div>
+
+        {currentTrack ? (
+          <CloudStatusIcon status={getCloudStatus(currentTrack.id)} />
+        ) : null}
 
         <Tooltip
           label={currentTrack?.likedAt ? 'Remover dos favoritos' : 'Favoritar'}

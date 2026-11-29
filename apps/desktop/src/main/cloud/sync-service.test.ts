@@ -134,14 +134,27 @@ function createMemoryRepository(
         playlist.error = error
       }
     },
-    listPlaylistStatuses: () =>
+    getPlaylistStatus: (id) => ({
+      status: playlists.get(id)?.status ?? null,
+      error: playlists.get(id)?.error ?? null,
+    }),
+    getPlaylistProgress: (id) => {
+      const trackIds =
+        playlists.get(id)?.trackIds.filter((trackId) => tracks.has(trackId)) ??
+        []
+      const of = (value: CloudSyncStatus) =>
+        trackIds.filter((trackId) => status.get(trackId)?.status === value)
+          .length
+      return {
+        total: trackIds.length,
+        synced: of('synced'),
+        failed: of('error'),
+      }
+    },
+    listSyncedPlaylistIds: () =>
       [...playlists.entries()]
         .filter(([, playlist]) => playlist.cloudId !== null)
-        .map(([playlistId, playlist]) => ({
-          playlistId,
-          status: playlist.status,
-          error: playlist.error,
-        })),
+        .map(([id]) => id),
     listPendingPlaylistIds: () =>
       [...playlists.entries()]
         .filter(
@@ -631,7 +644,7 @@ describe('cloud sync service: playlists', () => {
       status: 'error',
       error: 'offline',
     })
-    expect(playlistEvents.at(-1)).toEqual({
+    expect(playlistEvents.at(-1)).toMatchObject({
       playlistId: 7,
       status: 'error',
       error: 'offline',
@@ -647,6 +660,30 @@ describe('cloud sync service: playlists', () => {
     await service.whenIdle()
 
     expect(client.putPlaylist).toHaveBeenCalledWith('uuid-9', expect.anything())
+  })
+
+  it('reports the track progress of each synced playlist as tracks finish', async () => {
+    const { service, playlistEvents } = setup(threeTracks(), {
+      playlists: { 7: { trackIds: [1, 2] } },
+    })
+
+    service.syncPlaylist(7)
+    await service.whenIdle()
+
+    const progress = playlistEvents.map((event) => event.progress.synced)
+    expect(progress).toContain(1)
+    expect(playlistEvents.at(-1)).toMatchObject({
+      status: 'synced',
+      progress: { total: 2, synced: 2, failed: 0 },
+    })
+    expect(service.listPlaylistStatuses()).toEqual([
+      {
+        playlistId: 7,
+        status: 'synced',
+        error: null,
+        progress: { total: 2, synced: 2, failed: 0 },
+      },
+    ])
   })
 
   it('reuses the playlist pin helper format', () => {

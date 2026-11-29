@@ -1,11 +1,14 @@
 import { Header } from '@renderer/components/header'
+import { CardCloudBadge } from '@renderer/components/playlist-cloud-status'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useCloud } from '../cloud-context'
 import { getPlaylistColor } from '../playlist-color'
 import { usePlaylists } from '../playlist-context'
 
 export function PlaylistsPage() {
   const { playlists } = usePlaylists()
+  const { getPlaylistStatus } = useCloud()
   const [search, setSearch] = useState('')
 
   const sortedPlaylists = [...playlists].sort(
@@ -42,8 +45,10 @@ export function PlaylistsPage() {
                 key={playlist.id}
               >
                 <div
-                  className={`w-full h-40 ${getPlaylistColor(playlist.id)} rounded-2xl`}
-                />
+                  className={`relative w-full h-40 ${getPlaylistColor(playlist.id)} rounded-2xl`}
+                >
+                  <CardCloudBadge status={getPlaylistStatus(playlist.id)} />
+                </div>
 
                 <div className="w-full">
                   <h3 className="text-wrap text-sm text-pastel-900 font-medium">

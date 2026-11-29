@@ -1,4 +1,8 @@
 import { Header } from '@renderer/components/header'
+import {
+  CardCloudBadge,
+  PlaylistCloudIcon,
+} from '@renderer/components/playlist-cloud-status'
 import { TrackCard } from '@renderer/components/track-card'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,7 +21,7 @@ const RECENTLY_PLAYED_LIMIT = 10
 export function HomePage() {
   const { playlists } = usePlaylists()
   const buildCloudItems = useCloudMenuItems()
-  const { getStatus: getCloudStatus } = useCloud()
+  const { getStatus: getCloudStatus, getPlaylistStatus } = useCloud()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
   const { toggleLiked, subscribeLikedChange } = useLibrary()
   const { currentTrack, isPlaying, play } = usePlayer()
@@ -96,6 +100,16 @@ export function HomePage() {
                 <span className="text-sm text-pastel-700 font-medium">
                   {playlist.name}
                 </span>
+                {(() => {
+                  const cloudStatus = getPlaylistStatus(playlist.id)
+                  return cloudStatus ? (
+                    <PlaylistCloudIcon
+                      status={cloudStatus}
+                      size={14}
+                      className="ml-auto mr-4 text-pastel-500"
+                    />
+                  ) : null
+                })()}
               </Link>
             ))}
           </div>
@@ -115,8 +129,10 @@ export function HomePage() {
                   key={playlist.id}
                 >
                   <div
-                    className={`w-full h-40 ${getPlaylistColor(playlist.id)} rounded-2xl`}
-                  />
+                    className={`relative w-full h-40 ${getPlaylistColor(playlist.id)} rounded-2xl`}
+                  >
+                    <CardCloudBadge status={getPlaylistStatus(playlist.id)} />
+                  </div>
 
                   <div className="w-full">
                     <h3 className="text-wrap text-sm text-pastel-900 font-medium">

@@ -32,10 +32,36 @@ export type CloudConnectResult =
   | { ok: true; connection: CloudConnection }
   | { ok: false; error: string }
 
-// Estado do "manifesto" da playlist na nuvem (nome + ordem das faixas). O
-// envio das faixas em si tem o status de cada faixa
+export type CloudPlaylistProgress = {
+  // Faixas da playlist local, e quantas já estão na nuvem / falharam
+  total: number
+  synced: number
+  failed: number
+}
+
+// Estado de uma playlist sincronizada: o do "manifesto" (nome + ordem das
+// faixas) e o progresso das faixas dela
 export type CloudPlaylistStatus = {
   playlistId: number
   status: CloudSyncStatus | null
   error: string | null
+  progress: CloudPlaylistProgress
+}
+
+export type CloudPlaylistSummary = 'synced' | 'syncing' | 'error'
+
+// Um estado só pra exibir (ícone/texto), juntando manifesto e faixas
+export function summarizePlaylistCloud(
+  status: CloudPlaylistStatus,
+): CloudPlaylistSummary {
+  if (status.status === 'error' || status.progress.failed > 0) {
+    return 'error'
+  }
+  if (
+    status.status !== 'synced' ||
+    status.progress.synced < status.progress.total
+  ) {
+    return 'syncing'
+  }
+  return 'synced'
 }
