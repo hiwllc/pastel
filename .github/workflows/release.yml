@@ -1,31 +1,97 @@
 name: Release
 
+# Release do app desktop (apps/desktop), de dois jeitos:
+#
+# 1. Automático: todo push na main roda o release-please, que mantém aberto um
+#    PR "chore(main): release X" com a próxima versão e o CHANGELOG gerados a
+#    partir dos commits (feat: → Adicionado, fix: → Corrigido). Fazer merge
+#    desse PR cria a tag vX + a release em RASCUNHO, e os instaladores de
+#    macOS/Windows/Linux são gerados e anexados a ela. A release só fica
+#    pública quando alguém revisa e publica pelo GitHub (os builds não são
+#    assinados — ver apps/desktop/CLAUDE.md).
+#
+# 2. Botão: Actions → Release → Run workflow.
+#    - Com "versão" preenchida (ex.: 0.2.0, 1.0.0): força essa versão no PR de
+#      release (grava "release-as" no release-please-config.json; o próprio
+#      workflow remove depois que a release sai).
+#    - Vazio: só roda o release-please agora, sem esperar o próximo push.
+
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Forçar a próxima versão (ex.: 0.2.0 ou 1.0.0). Vazio = decide pelos commits'
+        required: false
+        type: string
 
 permissions:
   contents: write
+  pull-requests: write
+
+# Nunca duas execuções de release ao mesmo tempo (evita PRs/tags duplicados)
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
+      tag_name: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
+    steps:
+      - name: Checkout (só pra forçar versão)
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        uses: actions/checkout@v4
+
+      # O release-please lê a config direto do GitHub (não do checkout), então
+      # a versão forçada precisa ser commitada na main antes de ele rodar
+      - name: Forçar versão
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::Versão inválida: '$VERSION' (use algo como 0.2.0 ou 1.0.0-beta.1)"
+            exit 1
+          fi
+          jq --arg v "$VERSION" '.packages["apps/desktop"]["release-as"] = $v' \
+            release-please-config.json > config.tmp && mv config.tmp release-please-config.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: força a próxima versão para $VERSION"
+          git push
+
+      - name: release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
-            build: pnpm build && npx electron-builder --mac --publish always
+            target: --mac
           - os: windows-latest
-            build: pnpm build && npx electron-builder --win --publish always
+            target: --win
           - os: ubuntu-latest
-            # snap fica de fora aqui: precisa de snapcraft/LXD, que os runners hospedados
-            # não trazem por padrão. AppImage + deb cobrem os formatos "sem setup extra".
-            build: pnpm build && npx electron-builder --linux AppImage deb --publish always
+            # snap fica de fora: precisa de snapcraft/LXD, que os runners
+            # hospedados não trazem. AppImage + deb cobrem o "sem setup extra".
+            target: --linux AppImage deb
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
+      - name: Checkout da tag da release
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -41,7 +107,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # O electron-builder publica na release em rascunho que o release-please
+      # acabou de criar pra essa tag (publish.releaseType: draft no
+      # electron-builder.yml), anexando os instaladores de cada SO
       - name: Build and publish
-        run: ${{ matrix.build }}
+        run: pnpm build && pnpm --filter pastelplay exec electron-builder ${{ matrix.target }} --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Depois de uma release com versão forçada, remove o "release-as" da config,
+  # senão todas as próximas releases tentariam usar a mesma versão
+  cleanup-release-as:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Remover release-as
+        run: |
+          if jq -e '.packages["apps/desktop"] | has("release-as")' release-please-config.json > /dev/null; then
+            jq 'del(.packages["apps/desktop"]["release-as"])' release-please-config.json > config.tmp
+            mv config.tmp release-please-config.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: remove versão forçada após a release"
+            git push
+          fi
