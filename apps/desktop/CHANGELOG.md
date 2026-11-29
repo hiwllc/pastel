@@ -4,6 +4,13 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.4](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.3...v0.1.0-beta.4) (2026-11-29)
+
+
+### Adicionado
+
+* enviar faixas pra nuvem a partir do Pastelplay ([4dab21d](https://github.com/hiwllc/pastel/commit/4dab21dfee1d3f0d467302e62789dbcdebd0b989))
+
 ## [0.1.0-beta.3](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.2...v0.1.0-beta.3) (2026-11-29)
 
 
