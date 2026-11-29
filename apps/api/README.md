@@ -30,6 +30,12 @@ Com `STORAGE_MODE=local`, as URLs "assinadas" apontam pro próprio Worker (`/dev
    npx wrangler secret put R2_SECRET_ACCESS_KEY
    ```
 7. **Migração e deploy:** `pnpm db:migrate:remote && pnpm deploy`
+8. **Teste de fumaça** contra o R2 de verdade (cria e apaga uma faixa e um dispositivo temporários):
+   ```bash
+   API_URL=https://pastel-api.SEU-SUBDOMINIO.workers.dev BOOTSTRAP_TOKEN=... ./scripts/smoke-test.sh
+   ```
+
+Todos os comandos `wrangler` rodam **de dentro de `apps/api`**: é lá que fica o `wrangler.jsonc` com o nome do Worker. Da raiz do monorepo ele falha com "Required Worker name missing". Na primeira vez, o `wrangler secret put` pergunta se pode criar o Worker `pastel-api`: pode, e o `pnpm deploy` depois usa o mesmo Worker.
 
 ## Fluxo da API
 
