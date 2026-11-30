@@ -255,38 +255,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [startAt, urls])
 
-  // Controles da tela bloqueada / central de controle. seekbackward e
-  // seekforward vão como null de propósito: sem eles o iOS mostra os botões
-  // de faixa anterior/próxima em vez de ±10 s (era o problema do protótipo)
-  useEffect(() => {
+  // Controles da tela bloqueada / central de controle. Dois cuidados, os dois
+  // por causa do iOS (o protótipo da fase 0 mostrava ±10 s):
+  // 1. seekbackward/seekforward explicitamente null: com eles registrados (ou
+  //    deixados pro navegador decidir) o iOS troca anterior/próxima por ±10 s
+  // 2. registrar de novo a cada faixa que começa a tocar: o iOS monta os
+  //    controles quando o áudio começa e ignora o que foi registrado antes
+  const actionsRef = useRef({ next, previous, seek })
+  actionsRef.current = { next, previous, seek }
+
+  const registerMediaActions = useCallback(() => {
     if (!hasMediaSession()) return
-    const session = navigator.mediaSession
     const actions: Array<
       [MediaSessionAction, MediaSessionActionHandler | null]
     > = [
       ['play', () => void audioRef.current?.play()],
       ['pause', () => audioRef.current?.pause()],
-      ['previoustrack', previous],
-      ['nexttrack', next],
-      ['seekto', (details) => seek(details.seekTime ?? 0)],
+      ['previoustrack', () => actionsRef.current.previous()],
+      ['nexttrack', () => actionsRef.current.next()],
+      ['seekto', (details) => actionsRef.current.seek(details.seekTime ?? 0)],
       ['seekbackward', null],
       ['seekforward', null],
     ]
     for (const [action, handler] of actions) {
       try {
-        session.setActionHandler(action, handler)
+        navigator.mediaSession.setActionHandler(action, handler)
       } catch {
         // Ação não suportada neste navegador
       }
     }
-    return () => {
-      for (const [action] of actions) {
-        try {
-          session.setActionHandler(action, null)
-        } catch {}
-      }
-    }
-  }, [next, previous, seek])
+  }, [])
+
+  useEffect(() => {
+    registerMediaActions()
+    const audio = audioRef.current
+    audio?.addEventListener('playing', registerMediaActions)
+    return () => audio?.removeEventListener('playing', registerMediaActions)
+  }, [registerMediaActions])
 
   const current = index >= 0 ? (queue[index] ?? null) : null
 
@@ -299,6 +304,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       album: current.album ?? '',
     })
     navigator.mediaSession.metadata = metadata
+    registerMediaActions()
     if (current.hasCover && coverCache) {
       void coverCache.get(current.id).then((url) => {
         if (url && navigator.mediaSession.metadata === metadata) {
@@ -306,7 +312,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       })
     }
-  }, [current, coverCache])
+  }, [current, coverCache, registerMediaActions])
 
   useEffect(() => {
     if (hasMediaSession()) {

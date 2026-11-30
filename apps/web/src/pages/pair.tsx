@@ -1,4 +1,4 @@
-import { MusicNotes } from 'phosphor-react'
+import { Export, MusicNotes, PlusCircle } from 'phosphor-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -7,6 +7,7 @@ import {
   guessDeviceName,
   normalizeApiUrl,
 } from '../api'
+import { shouldInstallFirst } from '../platform'
 import { useSession } from '../session-context'
 
 const inputClass =
@@ -43,6 +44,12 @@ export function PairPage() {
   // O código é de uso único: o StrictMode monta duas vezes em dev, e a
   // segunda tentativa daria "código inválido"
   const autoClaimed = useRef(false)
+  // QR aberto numa aba do Safari no iPhone: o app da Tela de Início não
+  // enxerga o que fica no Safari, então o código (de uso único) não é gasto
+  // aqui; a pessoa instala e digita no app. Dá pra seguir no navegador mesmo
+  const [installFirst, setInstallFirst] = useState(
+    () => linkCode !== null && shouldInstallFirst(),
+  )
 
   const claim = async (rawApiUrl: string, rawCode: string) => {
     setIsSubmitting(true)
@@ -69,14 +76,29 @@ export function PairPage() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: roda uma vez com o link do QR (autoClaimed segura repetições)
   useEffect(() => {
-    if (linkApi && linkCode && !session && !autoClaimed.current) {
+    if (
+      linkApi &&
+      linkCode &&
+      !session &&
+      !installFirst &&
+      !autoClaimed.current
+    ) {
       autoClaimed.current = true
       void claim(linkApi, linkCode)
     }
-  }, [linkApi, linkCode, session])
+  }, [linkApi, linkCode, session, installFirst])
 
   if (session && !linkCode) {
     return <Navigate to="/" replace />
+  }
+
+  if (installFirst && linkCode) {
+    return (
+      <InstallFirst
+        code={linkCode}
+        onUseBrowser={() => setInstallFirst(false)}
+      />
+    )
   }
 
   const handleSubmit = (event: FormEvent) => {
@@ -145,6 +167,81 @@ export function PairPage() {
           {isSubmitting ? 'Conectando…' : 'Conectar'}
         </button>
       </form>
+    </main>
+  )
+}
+
+// "K7MP2XQA" → "K7MP 2XQA"
+const formatCode = (code: string) => {
+  const clean = code.replace(/\s+/g, '').toUpperCase()
+  return `${clean.slice(0, 4)} ${clean.slice(4)}`
+}
+
+function InstallFirst({
+  code,
+  onUseBrowser,
+}: {
+  code: string
+  onUseBrowser: () => void
+}) {
+  const steps = [
+    {
+      icon: <Export size={20} />,
+      text: 'Toque em Compartilhar, na barra do Safari',
+    },
+    {
+      icon: <PlusCircle size={20} />,
+      text: 'Escolha “Adicionar à Tela de Início”',
+    },
+    {
+      icon: <MusicNotes size={20} weight="fill" />,
+      text: 'Abra o Pastel pelo ícone novo e digite o código',
+    },
+  ]
+
+  return (
+    <main className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-8 px-6 py-[max(2rem,env(safe-area-inset-top))]">
+      <div className="space-y-2 text-center">
+        <h1 className="text-2xl font-semibold">Instale o Pastel primeiro</h1>
+        <p className="text-sm text-pastel-700">
+          No iPhone, o app da Tela de Início não enxerga o que fica no Safari. E
+          é por ele que a música continua com a tela bloqueada.
+        </p>
+      </div>
+
+      <ol className="space-y-3">
+        {steps.map((step, index) => (
+          <li
+            key={step.text}
+            className="flex items-center gap-3 rounded-xl bg-pastel-100 px-4 py-3 text-sm"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pastel-200 text-pastel-700">
+              {step.icon}
+            </span>
+            <span>
+              <span className="font-medium">{index + 1}.</span> {step.text}
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="space-y-1 text-center">
+        <p className="text-xs text-pastel-500">Seu código</p>
+        <p className="font-mono text-3xl tracking-[0.25em]">
+          {formatCode(code)}
+        </p>
+        <p className="text-xs text-pastel-400">
+          Vale por 10 minutos depois de gerado
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onUseBrowser}
+        className="text-sm text-pastel-500 underline-offset-4 hover:underline"
+      >
+        Prefiro usar aqui no navegador
+      </button>
     </main>
   )
 }
