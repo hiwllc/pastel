@@ -18,10 +18,20 @@ export function CoverImage({
   const { isDownloaded, localUrl } = useDownloads()
   const downloaded = isDownloaded(track.id)
   const ref = useRef<HTMLDivElement>(null)
-  const [url, setUrl] = useState<string | null>(() =>
-    track.hasCover ? (coverCache?.peek(track.id) ?? null) : null,
-  )
-  const [failed, setFailed] = useState(false)
+  // Guardado junto com o id da faixa: o player e o mini player são o MESMO
+  // componente trocando de faixa, e uma URL solta continuava mostrando a capa
+  // da faixa anterior (bug real, visto no iPhone)
+  const [loaded, setLoaded] = useState<{
+    trackId: string
+    url: string | null
+  } | null>(null)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const url = !track.hasCover
+    ? null
+    : loaded?.trackId === track.id
+      ? loaded.url
+      : (coverCache?.peek(track.id) ?? null)
+  const failed = failedFor === track.id
 
   useEffect(() => {
     if (!track.hasCover || !coverCache || url) return
@@ -40,7 +50,7 @@ export function CoverImage({
               )
             : coverCache.get(track.id)
           void lookup.then((found) => {
-            if (!cancelled) setUrl(found)
+            if (!cancelled) setLoaded({ trackId: track.id, url: found })
           })
         }
       },
@@ -66,7 +76,7 @@ export function CoverImage({
           src={url}
           alt=""
           className="size-full object-cover"
-          onError={() => setFailed(true)}
+          onError={() => setFailedFor(track.id)}
         />
       ) : (
         <MusicNote className="size-1/3" weight="fill" />
