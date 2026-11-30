@@ -112,8 +112,19 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # O postinstall do ffmpeg-static baixa o binário do GitHub Releases, e esse
+      # download falha de vez em quando sem ser culpa nossa (ex.: status 618 da
+      # CDN de arquivos do GitHub). Tentar de novo resolve: o binário que já
+      # baixou não é baixado outra vez. bash também no Windows (Git Bash)
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "::warning::pnpm install falhou (tentativa $attempt de 3); tentando de novo em 15 s"
+            sleep 15
+          done
+          exit 1
 
       # O electron-builder só gera os arquivos. Publicar por ele exige que a
       # release ainda esteja no mesmo tipo configurado (rascunho), e a do
