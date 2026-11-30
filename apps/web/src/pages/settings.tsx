@@ -59,6 +59,10 @@ export function SettingsPage() {
           ? 'Confirmar? Vai precisar parear de novo'
           : 'Desconectar este celular'}
       </button>
+
+      <p className="text-center text-[11px] text-pastel-400">
+        Versão de {__APP_BUILD__}
+      </p>
     </div>
   )
 }

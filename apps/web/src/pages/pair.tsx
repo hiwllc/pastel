@@ -167,6 +167,10 @@ export function PairPage() {
           {isSubmitting ? 'Conectando…' : 'Conectar'}
         </button>
       </form>
+
+      <p className="text-center text-[11px] text-pastel-400">
+        Versão de {__APP_BUILD__}
+      </p>
     </main>
   )
 }
