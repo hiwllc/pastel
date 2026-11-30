@@ -25,9 +25,12 @@ export function createApp({ now = Date.now }: AppOptions = {}) {
       ? createLocalSigner(c.env, new URL(c.req.url).origin, now)
       : createR2Signer(c.env, now)
 
+  const allowedOrigins = (env: AppEnv['Bindings']) =>
+    env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim())
+
   app.use('/v1/*', async (c, next) =>
     cors({
-      origin: c.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()),
+      origin: allowedOrigins(c.env),
       allowHeaders: ['authorization', 'content-type'],
       allowMethods: ['GET', 'PUT', 'POST', 'DELETE', 'OPTIONS'],
       maxAge: 86400,
@@ -52,6 +55,21 @@ export function createApp({ now = Date.now }: AppOptions = {}) {
     }
     await next()
   })
+  // Imita a política de CORS do bucket R2 (README): o app do celular baixa o
+  // áudio com fetch() pra ouvir offline, e isso é uma requisição de outra origem
+  app.use('/dev-storage/*', async (c, next) =>
+    cors({
+      origin: allowedOrigins(c.env),
+      allowMethods: ['GET', 'HEAD', 'PUT'],
+      exposeHeaders: [
+        'Content-Length',
+        'Content-Range',
+        'Accept-Ranges',
+        'ETag',
+      ],
+      maxAge: 3600,
+    })(c, next),
+  )
   app.route('/', devStorageRoutes(now))
 
   app.notFound((c) =>

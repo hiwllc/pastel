@@ -495,6 +495,33 @@ describe('isolamento entre usuários', () => {
 })
 
 describe('storage local (wrangler dev)', () => {
+  it('responde CORS pro app do celular baixar o áudio, como o bucket R2', async () => {
+    const { call } = setup({
+      STORAGE_MODE: 'local',
+      ALLOWED_ORIGINS: 'https://app.test',
+    })
+
+    const preflight = await call('/dev-storage/users/x/tracks/y.m4a', {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'https://app.test',
+        'access-control-request-method': 'GET',
+      },
+    })
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(
+      'https://app.test',
+    )
+
+    const other = await call('/dev-storage/users/x/tracks/y.m4a', {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'https://outro.test',
+        'access-control-request-method': 'GET',
+      },
+    })
+    expect(other.headers.get('access-control-allow-origin')).toBeNull()
+  })
+
   it('faz upload e streaming com Range pelas rotas /dev-storage', async () => {
     const { bootstrap, call, json, putTrack, objects } = setup({
       STORAGE_MODE: 'local',

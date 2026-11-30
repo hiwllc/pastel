@@ -17,9 +17,9 @@ Com `STORAGE_MODE=local`, as URLs "assinadas" apontam pro próprio Worker (`/dev
 1. **Login:** `npx wrangler login`
 2. **Banco:** `npx wrangler d1 create pastel` e copie o `database_id` que ele devolver pro `wrangler.jsonc`.
 3. **Bucket:** `npx wrangler r2 bucket create pastel-media`. Deixe **sem** acesso público.
-4. **CORS do bucket** (o app web faz o upload e o streaming direto no R2): no painel, em R2 → `pastel-media` → Settings → CORS policy:
+4. **CORS do bucket** (o app do celular baixa o áudio direto do R2 pra ouvir offline; tocar com `<audio>` não precisa de CORS, mas o `fetch()` do download precisa. O desktop envia pelo processo main, que não passa por CORS): no painel, em R2 → `pastel-media` → Settings → CORS policy:
    ```json
-   [{ "AllowedOrigins": ["http://localhost:5173"], "AllowedMethods": ["GET", "PUT", "HEAD"], "AllowedHeaders": ["*"], "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"], "MaxAgeSeconds": 3600 }]
+   [{ "AllowedOrigins": ["http://localhost:5180", "https://pastel-app.pages.dev"], "AllowedMethods": ["GET", "HEAD"], "AllowedHeaders": ["*"], "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"], "MaxAgeSeconds": 3600 }]
    ```
 5. **Token do R2:** R2 → Manage API tokens → Create API token, com permissão **Object Read & Write** só no bucket `pastel-media`. Guarde o Access Key ID e o Secret.
 6. **Secrets do Worker:**
