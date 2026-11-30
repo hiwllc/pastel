@@ -8,13 +8,14 @@ Monorepo do Pastel (repositório `hiwllc/pastel`). Cada app tem seu próprio `CL
 apps/
   desktop/   Pastelplay — player local em Electron + React (pacote `pastelplay`). Ver apps/desktop/CLAUDE.md
   api/       API do Pastel na nuvem — Cloudflare Workers + Hono + D1 + R2 (pacote `@pastel/api`). Ver apps/api/CLAUDE.md
+  web/       App do celular — PWA em React + Vite que toca o que o desktop enviou pra nuvem (pacote `@pastel/web`). Ver apps/web/CLAUDE.md
   radio/     pastel-radio — rádio pessoal em Express que toca o set de trance pelo navegador. Ver apps/radio/CLAUDE.md
 packages/
   shared/    `@pastel/shared` — contrato HTTP da API (tipos + limites), TS puro exportado sem build
 spikes/      testes descartáveis; pwa-audio validou a PWA no iPhone (fase 0 do plano de nuvem)
 ```
 
-Planejado (fase 3 do plano "Pastel na nuvem — plano de arquitetura"): `apps/web` (PWA). Na fase 2 o desktop passa a importar `@pastel/shared` pra enviar a biblioteca à API; hoje ele ainda tem os tipos locais próprios em `apps/desktop/src/shared` (ids numéricos do SQLite local, que não são os mesmos da nuvem).
+Como as peças da nuvem se conversam: o desktop envia faixas e playlists pra `apps/api` (fase 2) e gera o código/QR de pareamento; o `apps/web` pareia por esse QR e só lê da API (fase 3). Os três usam o contrato de `@pastel/shared`. O desktop ainda tem os tipos locais próprios em `apps/desktop/src/shared` (ids numéricos do SQLite local, que não são os mesmos da nuvem). Qualquer resposta nova da API ganha um tipo em `@pastel/shared` usado nos dois lados: `GET /v1/devices` devolvia `{ devices }` e o desktop esperava a lista direto, e só o teste de ponta a ponta pegou isso, porque não havia tipo compartilhado.
 
 `@pastel/shared` exporta `./src/index.ts` direto (`exports` no package.json), sem etapa de build: quem importa (wrangler/esbuild, Vite, electron-vite) compila o TS. Dependência por `workspace:*`.
 
@@ -22,7 +23,7 @@ Planejado (fase 3 do plano "Pastel na nuvem — plano de arquitetura"): `apps/we
 
 - pnpm 11, workspace definido em `pnpm-workspace.yaml` (`apps/*` e `packages/*`). `shamefullyHoist` e `allowBuilds` ficam aqui na raiz, valendo pro workspace inteiro.
 - **`apps/radio` fica fora do workspace de propósito**: continua usando npm com o `package-lock.json` próprio (`npm install` / `npm start` dentro de `apps/radio`). Migrar pra pnpm é uma decisão separada.
-- `pnpm install` na raiz instala tudo. Os scripts da raiz delegam: `pnpm dev`/`build`/`build:mac` vão pro desktop (`--filter pastelplay`), e `pnpm typecheck`/`lint`/`test` rodam em todos os pacotes (`-r`). É isso que o CI (`.github/workflows/ci.yml`) chama.
+- `pnpm install` na raiz instala tudo. Os scripts da raiz delegam: `pnpm dev`/`build`/`build:mac` vão pro desktop (`--filter pastelplay`), `pnpm dev:web`/`build:web` pro app do celular, `pnpm dev:api` pra API, e `pnpm typecheck`/`lint`/`test` rodam em todos os pacotes (`-r`). É isso que o CI (`.github/workflows/ci.yml`) chama.
 - O release (`.github/workflows/release.yml`) roda o `electron-builder` com `pnpm --filter pastelplay exec`, ou seja, dentro de `apps/desktop`.
 
 ## Release do app desktop
@@ -43,7 +44,7 @@ Versionamento: `versioning: prerelease` enquanto o app está em beta (`0.1.0-bet
 Tags sem prefixo de pacote (`include-component-in-tag: false` → `v0.2.0`, não `pastelplay-v0.2.0`), porque o `electron-builder` publica na release da tag `v${version}`. Quando `apps/api`/`apps/web` tiverem releases próprias, isso precisa virar tag com componente e o `electron-builder.yml` acompanhar.
 
 Pré-requisito no GitHub: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" ligado, senão o release-please não consegue abrir o PR.
-- Biome: cada pacote tem o seu `biome.json` (hoje só o desktop). Não há config na raiz, pra `apps/radio` (CommonJS, outro estilo) não ser lintado junto.
+- Biome: cada pacote tem o seu `biome.json`. Não há config na raiz, pra `apps/radio` (CommonJS, outro estilo) não ser lintado junto.
 
 ## Fora do git
 
