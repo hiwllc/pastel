@@ -4,6 +4,24 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.5](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.4...v0.1.0-beta.5) (2026-11-30)
+
+
+### Adicionado
+
+* conectar celular por QR Code na tela Nuvem ([f170d82](https://github.com/hiwllc/pastel/commit/f170d826c6b5af0ab57bdb3996d730fc6ac3e269))
+* indicadores de sincronização com a nuvem ([5737587](https://github.com/hiwllc/pastel/commit/5737587d0d9c960538b749f6e0a78e214b0c55b7))
+* remoções da nuvem sobrevivem a ficar offline e reset pode limpar a nuvem ([4ff4d2e](https://github.com/hiwllc/pastel/commit/4ff4d2e95d912adb90bbeceafc49136b42dcbe35))
+* remover da nuvem mostra por que a faixa está lá ([e2fe0f7](https://github.com/hiwllc/pastel/commit/e2fe0f7a7edcc7fe5ecd523792c50988f4081bb8))
+* sincronizar playlist com a nuvem ([011ebe5](https://github.com/hiwllc/pastel/commit/011ebe568a25d4b876e89d5821a7ef7e7a6f8926))
+
+
+### Corrigido
+
+* lista de aparelhos na tela Nuvem lia a resposta da API errado ([3554f33](https://github.com/hiwllc/pastel/commit/3554f333c9cf3adc0ed7cd9011816bb53de5624d))
+* tooltips aparecem depois de meio segundo em vez de cinco ([0231824](https://github.com/hiwllc/pastel/commit/02318240dc6d3116be3b5a036059d4778fd05a10))
+* tooltips não ficam mais presos abertos depois de clicar ([a5d79e6](https://github.com/hiwllc/pastel/commit/a5d79e62056c4e4dd2b0a6a05af034e75d01daba))
+
 ## [0.1.0-beta.4](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.3...v0.1.0-beta.4) (2026-11-29)
 
 
