@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/* Mesma paleta do desktop (apps/desktop/src/renderer/src/assets/main.css).
+   Copiada à mão: mudou lá, muda aqui. O modo escuro segue o sistema. */
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  --color-pastel-50: #f5eff8;
+  --color-pastel-100: #ede5f5;
+  --color-pastel-200: #e4d8f5;
+  --color-pastel-300: #d8ccea;
+  --color-pastel-400: #9880b0;
+  --color-pastel-500: #b090d0;
+  --color-pastel-600: #8b5cb8;
+  --color-pastel-700: #6b4f8a;
+  --color-pastel-900: #3d2558;
+
+  --color-accent-pink: #d4527e;
+  --color-accent-pink-bg: #fbeaf0;
+  --color-accent-pink-text: #993556;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-pastel-50: #1c1626;
+    --color-pastel-100: #241b30;
+    --color-pastel-200: #2e2240;
+    --color-pastel-300: #3d2d52;
+    --color-pastel-400: #9685b0;
+    --color-pastel-500: #b090d0;
+    --color-pastel-600: #a578d8;
+    --color-pastel-700: #c9a8e0;
+    --color-pastel-900: #f0e8f8;
+
+    --color-accent-pink-bg: #3d2230;
+    --color-accent-pink-text: #f0a8c0;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-pastel-50 font-sans text-pastel-900 antialiased;
+  /* Sem o "pisca" cinza ao tocar em links/botões no iOS */
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

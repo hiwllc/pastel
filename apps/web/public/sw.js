@@ -1,0 +1,75 @@
+// Service worker: guarda a "casca" do app (HTML, JS, CSS, ícones) pra ele
+// abrir sem internet. O áudio baixado pra ouvir offline fica num cache próprio,
+// gerenciado pelo app (não passa por aqui). Requisições pra outras origens
+// (API, R2, Google Fonts) não são interceptadas.
+
+const SHELL_CACHE = 'pastel-shell-v1'
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(['/', '/manifest.webmanifest'])),
+  )
+  self.skipWaiting()
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (key) => key.startsWith('pastel-shell-') && key !== SHELL_CACHE,
+            )
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  )
+})
+
+const putInCache = (request, response) => {
+  if (response.ok) {
+    const copy = response.clone()
+    void caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy))
+  }
+  return response
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) {
+    return
+  }
+
+  // Arquivos do build têm hash no nome (/assets/index-abc123.js): nunca mudam,
+  // então cache primeiro
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches
+        .match(request)
+        .then(
+          (cached) =>
+            cached ||
+            fetch(request).then((response) => putInCache(request, response)),
+        ),
+    )
+    return
+  }
+
+  // Navegação e o resto: rede primeiro (pega deploys novos), cache offline.
+  // Qualquer rota do app (/pair, /playlists/x) cai no index.html em cache
+  event.respondWith(
+    fetch(request)
+      .then((response) => putInCache(request, response))
+      .catch(() =>
+        caches
+          .match(request, { ignoreSearch: true })
+          .then((cached) => cached || caches.match('/')),
+      ),
+  )
+})

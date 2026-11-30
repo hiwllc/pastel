@@ -1,10 +1,13 @@
 {
   "name": "pastel",
   "private": true,
-  "description": "Monorepo do Pastel: app desktop, e em breve API e app web",
+  "description": "Monorepo do Pastel: app desktop, API na nuvem e app do celular",
   "scripts": {
     "dev": "pnpm --filter pastelplay dev",
+    "dev:web": "pnpm --filter @pastel/web dev",
+    "dev:api": "pnpm --filter @pastel/api dev",
     "build": "pnpm --filter pastelplay build",
+    "build:web": "pnpm --filter @pastel/web build",
     "build:mac": "pnpm --filter pastelplay build:mac",
     "build:win": "pnpm --filter pastelplay build:win",
     "build:linux": "pnpm --filter pastelplay build:linux",
