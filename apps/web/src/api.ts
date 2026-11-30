@@ -70,6 +70,10 @@ export function createApiClient({
       throw new ApiRequestError(0, 'network', 'Sem conexão com a nuvem.')
     }
 
+    if (response.status === 204) {
+      return undefined as T
+    }
+
     const text = await response.text()
     const data = text ? (JSON.parse(text) as unknown) : undefined
 
@@ -102,6 +106,9 @@ export function createApiClient({
       request<SignedUrl>(`/v1/tracks/${trackId}/stream`),
     coverUrl: (trackId: string) =>
       request<SignedUrl>(`/v1/tracks/${trackId}/cover`),
+    // Desconectar este celular: o token deixa de valer na API
+    revokeDevice: (deviceId: string) =>
+      request<void>(`/v1/devices/${deviceId}`, { method: 'DELETE' }),
   }
 }
 

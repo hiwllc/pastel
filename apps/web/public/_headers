@@ -1,0 +1,9 @@
+# Cloudflare Pages. O service worker e o manifest nunca ficam em cache HTTP:
+# senão um celular pode ficar preso numa versão velha do app. Os arquivos de
+# /assets têm hash no nome e podem ficar em cache pra sempre
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { type ApiClient, createApiClient } from './api'
+import { clearLocalDb, openLocalDb } from './db'
 import { clearSession, loadSession, type Session, saveSession } from './session'
 
 type SessionContextValue = {
@@ -27,9 +28,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(next)
   }, [])
 
+  // Desconecta este aparelho: revoga o token na API (best-effort: pode estar
+  // offline ou já revogado pelo desktop) e apaga a cópia local da biblioteca
   const signOut = useCallback(() => {
+    const current = loadSession()
+    if (current) {
+      void createApiClient({ apiUrl: current.apiUrl, token: current.token })
+        .revokeDevice(current.deviceId)
+        .catch(() => {})
+    }
     clearSession()
     setSession(null)
+    void openLocalDb()
+      .then(clearLocalDb)
+      .catch(() => {})
   }, [])
 
   const api = useMemo(

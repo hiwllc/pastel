@@ -1,13 +1,27 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { HomePage } from './pages/home'
+import { Layout } from './components/layout'
+import { LibraryProvider } from './library-context'
 import { PairPage } from './pages/pair'
+import { PlaylistPage } from './pages/playlist'
+import { PlaylistsPage } from './pages/playlists'
+import { SettingsPage } from './pages/settings'
+import { TracksPage } from './pages/tracks'
+import { PlayerProvider } from './player-context'
 import { SessionProvider, useSession } from './session-context'
 
-// Sem sessão, qualquer tela leva pro pareamento
-function RequireSession({ children }: { children: ReactNode }) {
+// Sem sessão, qualquer tela leva pro pareamento. Com sessão, a biblioteca e
+// o player ficam montados entre as trocas de tela (a música não para)
+function Authenticated({ children }: { children: ReactNode }) {
   const { session } = useSession()
-  return session ? children : <Navigate to="/pair" replace />
+  if (!session) {
+    return <Navigate to="/pair" replace />
+  }
+  return (
+    <LibraryProvider>
+      <PlayerProvider>{children}</PlayerProvider>
+    </LibraryProvider>
+  )
 }
 
 export function App() {
@@ -17,13 +31,18 @@ export function App() {
         <Routes>
           <Route path="/pair" element={<PairPage />} />
           <Route
-            path="/*"
             element={
-              <RequireSession>
-                <HomePage />
-              </RequireSession>
+              <Authenticated>
+                <Layout />
+              </Authenticated>
             }
-          />
+          >
+            <Route index element={<TracksPage />} />
+            <Route path="playlists" element={<PlaylistsPage />} />
+            <Route path="playlists/:id" element={<PlaylistPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
         </Routes>
       </BrowserRouter>
     </SessionProvider>
