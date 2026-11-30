@@ -97,6 +97,10 @@ export type Device = {
   current: boolean
 }
 
+export type DeviceListResponse = {
+  devices: Array<Device>
+}
+
 export type DeviceTokenResponse = {
   device: Device
   // Mostrado uma única vez: o servidor guarda só o hash

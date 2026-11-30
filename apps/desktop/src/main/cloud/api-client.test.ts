@@ -98,4 +98,22 @@ describe('cloud api client', () => {
     expect(url).toBe('https://r2/obj')
     expect(init.headers).toEqual({ 'content-type': 'audio/mp4' })
   })
+
+  it('desembrulha a lista de aparelhos ({ devices })', async () => {
+    const device = {
+      id: 'd',
+      name: 'iPhone',
+      createdAt: 1,
+      lastSeenAt: null,
+      current: false,
+    }
+    const fetch = vi.fn(async () => json(200, { devices: [device] }))
+    const client = createCloudApiClient({
+      apiUrl: 'https://api',
+      token: 't',
+      fetch,
+    })
+
+    expect(await client.listDevices()).toEqual([device])
+  })
 })

@@ -1,4 +1,8 @@
-import type { DeviceTokenResponse, PairingCodeResponse } from '@pastel/shared'
+import type {
+  DeviceListResponse,
+  DeviceTokenResponse,
+  PairingCodeResponse,
+} from '@pastel/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { readBearerToken } from '../auth'
@@ -101,11 +105,12 @@ export function publicDeviceRoutes(now: () => number) {
 export function deviceRoutes(now: () => number) {
   const app = new Hono<AppEnv>()
 
-  app.get('/devices', async (c) =>
-    c.json({
+  app.get('/devices', async (c) => {
+    const body: DeviceListResponse = {
       devices: await listDevices(c.env.DB, c.get('userId'), c.get('deviceId')),
-    }),
-  )
+    }
+    return c.json(body)
+  })
 
   app.delete('/devices/:id', async (c) => {
     const revoked = await revokeDevice(
