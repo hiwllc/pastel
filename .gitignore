@@ -8,6 +8,10 @@ out
 
 # pastel-radio: banco e cache de áudio transcodificado (centenas de MB)
 apps/radio/data/
+# pastel-radio: a playlist de verdade (músicas e caminhos do HD de quem usa).
+# O modelo versionado é o playlist.example.m3u8
+apps/radio/*.m3u8
+!apps/radio/playlist.example.m3u8
 
 # spikes: áudio convertido e a lista de faixas com a URL pública do bucket
 spikes/*/out/

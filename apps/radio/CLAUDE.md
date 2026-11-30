@@ -22,7 +22,9 @@ npm start   # ou: node server.js
 ```
 
 Porta padrão 3000 (`PORT` env var). Fonte da playlist: `./thisishowwefeel.m3u8`
-(ou `PLAYLIST_PATH` env var) — é um M3U local apontando para arquivos AIFF,
+(ou `PLAYLIST_PATH` env var). A playlist de verdade fica **fora do git** (lista as
+músicas e os caminhos do HD de quem usa); o modelo versionado é
+`playlist.example.m3u8`: copie pra `thisishowwefeel.m3u8` e troque os caminhos — é um M3U local apontando para arquivos AIFF,
 **não** é HLS de verdade apesar da extensão `.m3u8`.
 
 Não há suíte de testes automatizada (`npm test` é apenas o placeholder

@@ -1,0 +1,5 @@
+#EXTM3U
+#EXTINF:240,Artista Exemplo - Primeira Faixa (Extended Mix)
+/caminho/para/a/sua/biblioteca/Artista Exemplo - Primeira Faixa (Extended Mix).aiff
+#EXTINF:300,Outro Artista - Segunda Faixa (Original Mix)
+/caminho/para/a/sua/biblioteca/Outro Artista - Segunda Faixa (Original Mix).aiff
