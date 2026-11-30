@@ -110,6 +110,9 @@ export type BootstrapRequest = {
 export type PairingCodeResponse = {
   code: string
   expiresAt: number
+  // Link pro QR Code (abre o app do celular com o código); null quando a API
+  // não sabe o endereço do app (WEB_APP_URL vazio)
+  pairUrl: string | null
 }
 
 export type PairingClaimRequest = {

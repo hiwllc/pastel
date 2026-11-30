@@ -133,7 +133,14 @@ export function deviceRoutes(now: () => number) {
       expiresAt,
     })
 
-    const body: PairingCodeResponse = { code, expiresAt }
+    // Link do QR: abre o app do celular já com o código e a API certa
+    const webAppUrl = c.env.WEB_APP_URL?.trim().replace(/\/+$/, '')
+    const apiOrigin = new URL(c.req.url).origin
+    const pairUrl = webAppUrl
+      ? `${webAppUrl}/pair?${new URLSearchParams({ api: apiOrigin, code })}`
+      : null
+
+    const body: PairingCodeResponse = { code, expiresAt, pairUrl }
     return c.json(body, 201)
   })
 

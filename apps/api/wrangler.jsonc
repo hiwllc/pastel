@@ -28,6 +28,11 @@
     "STORAGE_MODE": "r2",
     "R2_BUCKET_NAME": "pastel-media",
     // Origens do app web liberadas no CORS, separadas por vírgula
-    "ALLOWED_ORIGINS": "http://localhost:5173"
+    // Origens que podem chamar a API do navegador (o app do celular). Separadas
+    // por vírgula; inclua o endereço do Cloudflare Pages depois do deploy
+    "ALLOWED_ORIGINS": "http://localhost:5180",
+    // Endereço do app do celular, pro link do QR de pareamento (vazio = só o
+    // código de 6 dígitos)
+    "WEB_APP_URL": ""
   }
 }

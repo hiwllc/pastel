@@ -180,6 +180,32 @@ describe('pareamento', () => {
     expect(list.tracks.map((track) => track.id)).toEqual([TRACK_A])
   })
 
+  it('monta o link do QR quando a API sabe o endereço do app do celular', async () => {
+    const withApp = setup({ WEB_APP_URL: 'https://pastel-app.pages.dev/' })
+    const mac = await withApp.bootstrap()
+    const response = (await (
+      await withApp.call('/v1/pairing-codes', {
+        method: 'POST',
+        token: mac.token,
+      })
+    ).json()) as PairingCodeResponse
+
+    const url = new URL(response.pairUrl as string)
+    expect(url.origin + url.pathname).toBe('https://pastel-app.pages.dev/pair')
+    expect(url.searchParams.get('code')).toBe(response.code)
+    expect(url.searchParams.get('api')).toBe('http://api.test')
+
+    const withoutApp = setup()
+    const other = await withoutApp.bootstrap()
+    const plain = (await (
+      await withoutApp.call('/v1/pairing-codes', {
+        method: 'POST',
+        token: other.token,
+      })
+    ).json()) as PairingCodeResponse
+    expect(plain.pairUrl).toBeNull()
+  })
+
   it('código é de uso único', async () => {
     const { bootstrap, call, json } = setup()
     const mac = await bootstrap()
