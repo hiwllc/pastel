@@ -2,7 +2,9 @@ import type {
   ApiError,
   CloudPlaylist,
   CloudTrack,
+  Device,
   DeviceTokenResponse,
+  PairingCodeResponse,
   PlaylistInput,
   SignedUrl,
   TrackMetadataInput,
@@ -99,6 +101,9 @@ export function createCloudApiClient({
         method: 'POST',
         body: { code, deviceName },
       }),
+    createPairingCode: () =>
+      request<PairingCodeResponse>('/v1/pairing-codes', { method: 'POST' }),
+    listDevices: () => request<Array<Device>>('/v1/devices'),
     revokeDevice: (deviceId: string) =>
       request<void>(`/v1/devices/${deviceId}`, { method: 'DELETE' }),
     putTrack: (trackId: string, input: TrackMetadataInput) =>

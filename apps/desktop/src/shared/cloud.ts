@@ -69,3 +69,23 @@ export function summarizePlaylistCloud(
   }
   return 'synced'
 }
+
+export type CloudPairingCodeResult =
+  | {
+      ok: true
+      // 8 caracteres; mostrado como "XXXX XXXX"
+      code: string
+      expiresAt: number
+      // Conteúdo do QR Code; null quando a API não sabe o endereço do app
+      pairUrl: string | null
+    }
+  | { ok: false; error: string }
+
+export type CloudDevice = {
+  id: string
+  name: string
+  createdAt: number
+  lastSeenAt: number | null
+  // Este computador
+  current: boolean
+}

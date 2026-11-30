@@ -72,6 +72,11 @@ const api: AppApi = {
     getConnection: () => ipcRenderer.invoke(IPC_CHANNELS.cloudGetConnection),
     connect: (params) => ipcRenderer.invoke(IPC_CHANNELS.cloudConnect, params),
     disconnect: () => ipcRenderer.invoke(IPC_CHANNELS.cloudDisconnect),
+    createPairingCode: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudCreatePairingCode),
+    listDevices: () => ipcRenderer.invoke(IPC_CHANNELS.cloudListDevices),
+    revokeDevice: (deviceId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.cloudRevokeDevice, deviceId),
     listStatuses: () => ipcRenderer.invoke(IPC_CHANNELS.cloudListStatuses),
     enqueueTrack: (trackId) =>
       ipcRenderer.invoke(IPC_CHANNELS.cloudEnqueueTrack, trackId),

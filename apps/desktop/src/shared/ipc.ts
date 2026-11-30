@@ -2,6 +2,8 @@ import type {
   CloudConnection,
   CloudConnectParams,
   CloudConnectResult,
+  CloudDevice,
+  CloudPairingCodeResult,
   CloudPlaylistStatus,
   CloudTrackStatus,
 } from './cloud'
@@ -46,6 +48,9 @@ export const IPC_CHANNELS = {
   cloudGetConnection: 'cloud:getConnection',
   cloudConnect: 'cloud:connect',
   cloudDisconnect: 'cloud:disconnect',
+  cloudCreatePairingCode: 'cloud:createPairingCode',
+  cloudListDevices: 'cloud:listDevices',
+  cloudRevokeDevice: 'cloud:revokeDevice',
   cloudListStatuses: 'cloud:listStatuses',
   cloudEnqueueTrack: 'cloud:enqueueTrack',
   cloudRemoveTrack: 'cloud:removeTrack',
@@ -99,6 +104,9 @@ export type AppApi = {
     getConnection: () => Promise<CloudConnection | null>
     connect: (params: CloudConnectParams) => Promise<CloudConnectResult>
     disconnect: () => Promise<void>
+    createPairingCode: () => Promise<CloudPairingCodeResult>
+    listDevices: () => Promise<Array<CloudDevice>>
+    revokeDevice: (deviceId: string) => Promise<void>
     listStatuses: () => Promise<Array<CloudTrackStatus>>
     enqueueTrack: (trackId: number) => Promise<void>
     removeTrack: (trackId: number) => Promise<void>

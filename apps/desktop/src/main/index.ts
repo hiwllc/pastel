@@ -264,6 +264,15 @@ app.whenReady().then(() => {
     (_event, params: CloudConnectParams) => cloudHandlers.connect(params),
   )
   ipcMain.handle(IPC_CHANNELS.cloudDisconnect, () => cloudHandlers.disconnect())
+  ipcMain.handle(IPC_CHANNELS.cloudCreatePairingCode, () =>
+    cloudHandlers.createPairingCode(),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudListDevices, () =>
+    cloudHandlers.listDevices(),
+  )
+  ipcMain.handle(IPC_CHANNELS.cloudRevokeDevice, (_event, deviceId: string) =>
+    cloudHandlers.revokeDevice(deviceId),
+  )
   ipcMain.handle(IPC_CHANNELS.cloudListStatuses, () =>
     cloudHandlers.listStatuses(),
   )

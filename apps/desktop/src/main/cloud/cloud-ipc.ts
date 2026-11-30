@@ -2,6 +2,8 @@ import type {
   CloudConnection,
   CloudConnectParams,
   CloudConnectResult,
+  CloudDevice,
+  CloudPairingCodeResult,
 } from '../../shared/cloud'
 import { type CloudApiClient, CloudApiError } from './api-client'
 import type { CloudConfigStore } from './config-store'
@@ -104,6 +106,58 @@ export function createCloudIpcHandlers({
       }
       await configStore.clear()
       service.reset()
+    },
+
+    // Código pra conectar o celular (ou outro computador) na mesma conta
+    createPairingCode: async (): Promise<CloudPairingCodeResult> => {
+      const config = await configStore.load()
+      if (!config) {
+        return { ok: false, error: 'Conecte este computador à nuvem primeiro.' }
+      }
+      try {
+        const result = await createClient({
+          apiUrl: config.apiUrl,
+          token: config.token,
+        }).createPairingCode()
+        return {
+          ok: true,
+          code: result.code,
+          expiresAt: result.expiresAt,
+          pairUrl: result.pairUrl,
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Não foi possível gerar o código.',
+        }
+      }
+    },
+
+    listDevices: async (): Promise<Array<CloudDevice>> => {
+      const config = await configStore.load()
+      if (!config) {
+        return []
+      }
+      return createClient({
+        apiUrl: config.apiUrl,
+        token: config.token,
+      }).listDevices()
+    },
+
+    // Desconecta OUTRO aparelho (o celular perdido, por exemplo). Este
+    // computador sai pelo disconnect, que também limpa o estado local
+    revokeDevice: async (deviceId: string): Promise<void> => {
+      const config = await configStore.load()
+      if (!config || deviceId === config.deviceId) {
+        return
+      }
+      await createClient({
+        apiUrl: config.apiUrl,
+        token: config.token,
+      }).revokeDevice(deviceId)
     },
 
     listStatuses: async () => service.listStatuses(),

@@ -1,3 +1,4 @@
+import { ConnectPhone } from '@renderer/components/connect-phone'
 import { Header } from '@renderer/components/header'
 import { CloudCheck } from 'phosphor-react'
 import { type FormEvent, useState } from 'react'
@@ -83,6 +84,8 @@ export function CloudPage() {
               nuvem”.
             </p>
 
+            <ConnectPhone />
+
             <button
               type="button"
               onClick={() => {
@@ -165,13 +168,13 @@ export function CloudPage() {
             <label className="block space-y-1">
               <span className="text-xs font-medium text-pastel-600">
                 {mode === 'pairing'
-                  ? 'Código de 6 dígitos'
+                  ? 'Código de pareamento'
                   : 'BOOTSTRAP_TOKEN da API'}
               </span>
               <input
                 className={inputClass}
                 type={mode === 'pairing' ? 'text' : 'password'}
-                inputMode={mode === 'pairing' ? 'numeric' : undefined}
+                autoCapitalize={mode === 'pairing' ? 'characters' : undefined}
                 value={secret}
                 onChange={(event) => setSecret(event.target.value)}
                 autoComplete="off"
@@ -179,7 +182,7 @@ export function CloudPage() {
               />
               <span className="block text-xs text-pastel-400">
                 {mode === 'pairing'
-                  ? 'Gere o código num dispositivo já conectado. Vale por 10 minutos.'
+                  ? '8 letras e números, gerado em Nuvem → Conectar celular num computador já conectado. Vale por 10 minutos.'
                   : 'Use só na primeira conexão. O token fica fora deste app depois disso.'}
               </span>
             </label>

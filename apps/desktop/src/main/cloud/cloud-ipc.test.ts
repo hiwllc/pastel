@@ -116,4 +116,63 @@ describe('cloud ipc handlers', () => {
     expect(getSaved()).toBeNull()
     expect(service.reset).toHaveBeenCalled()
   })
+
+  it('gera código de pareamento com o token deste computador', async () => {
+    const bootstrap = vi.fn(async () => ({
+      token: 'device-token',
+      device: { id: 'dev1', name: 'Mac', createdAt: 1, lastSeenAt: null },
+    }))
+    const createPairingCode = vi.fn(async () => ({
+      code: 'K7MP2XQA',
+      expiresAt: 99,
+      pairUrl: 'https://app/pair?code=K7MP2XQA',
+    }))
+    const { handlers, createClient } = setup({
+      bootstrap,
+      createPairingCode,
+    } as never)
+
+    expect(await handlers.createPairingCode()).toEqual({
+      ok: false,
+      error: 'Conecte este computador à nuvem primeiro.',
+    })
+
+    await handlers.connect({
+      mode: 'bootstrap',
+      apiUrl: 'api.test',
+      deviceName: 'Mac',
+      bootstrapToken: 's',
+    })
+    expect(await handlers.createPairingCode()).toEqual({
+      ok: true,
+      code: 'K7MP2XQA',
+      expiresAt: 99,
+      pairUrl: 'https://app/pair?code=K7MP2XQA',
+    })
+    expect(createClient).toHaveBeenLastCalledWith({
+      apiUrl: 'https://api.test',
+      token: 'device-token',
+    })
+  })
+
+  it('desconecta outro aparelho, mas nunca este computador por essa via', async () => {
+    const bootstrap = vi.fn(async () => ({
+      token: 't',
+      device: { id: 'dev1', name: 'Mac', createdAt: 1, lastSeenAt: null },
+    }))
+    const revokeDevice = vi.fn(async () => {})
+    const { handlers } = setup({ bootstrap, revokeDevice } as never)
+    await handlers.connect({
+      mode: 'bootstrap',
+      apiUrl: 'api.test',
+      deviceName: 'Mac',
+      bootstrapToken: 's',
+    })
+
+    await handlers.revokeDevice('dev1')
+    await handlers.revokeDevice('iphone')
+
+    expect(revokeDevice).toHaveBeenCalledTimes(1)
+    expect(revokeDevice).toHaveBeenCalledWith('iphone')
+  })
 })
