@@ -15,7 +15,7 @@ Pra testar no celular na mesma rede Wi-Fi, abra `http://<ip do Mac>:5180`. Tocar
 
 ```bash
 cd apps/web
-pnpm build                                              # usa a API do .env.production
+pnpm build                                              # usa a API do .env.production (troque pela sua num fork)
 npx wrangler pages deploy dist --project-name pastel-app
 ```
 
