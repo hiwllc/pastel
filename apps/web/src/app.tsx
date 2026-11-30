@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/layout'
+import { DownloadsProvider } from './downloads-context'
 import { LibraryProvider } from './library-context'
 import { PairPage } from './pages/pair'
 import { PlaylistPage } from './pages/playlist'
@@ -19,7 +20,9 @@ function Authenticated({ children }: { children: ReactNode }) {
   }
   return (
     <LibraryProvider>
-      <PlayerProvider>{children}</PlayerProvider>
+      <DownloadsProvider>
+        <PlayerProvider>{children}</PlayerProvider>
+      </DownloadsProvider>
     </LibraryProvider>
   )
 }

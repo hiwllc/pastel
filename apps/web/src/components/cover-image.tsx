@@ -1,6 +1,7 @@
 import type { CloudTrack } from '@pastel/shared'
 import { MusicNote } from 'phosphor-react'
 import { useEffect, useRef, useState } from 'react'
+import { useDownloads } from '../downloads-context'
 import { useLibrary } from '../library-context'
 import { cn } from '../utils'
 
@@ -14,6 +15,8 @@ export function CoverImage({
   className?: string
 }) {
   const { coverCache } = useLibrary()
+  const { isDownloaded, localUrl } = useDownloads()
+  const downloaded = isDownloaded(track.id)
   const ref = useRef<HTMLDivElement>(null)
   const [url, setUrl] = useState<string | null>(() =>
     track.hasCover ? (coverCache?.peek(track.id) ?? null) : null,
@@ -30,7 +33,13 @@ export function CoverImage({
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect()
-          void coverCache.get(track.id).then((found) => {
+          // Baixada: a capa local (funciona offline); senão, a URL assinada
+          const lookup = downloaded
+            ? localUrl('cover', track.id).then(
+                (found) => found ?? coverCache.get(track.id),
+              )
+            : coverCache.get(track.id)
+          void lookup.then((found) => {
             if (!cancelled) setUrl(found)
           })
         }
@@ -42,7 +51,7 @@ export function CoverImage({
       cancelled = true
       observer.disconnect()
     }
-  }, [track.id, track.hasCover, coverCache, url])
+  }, [track.id, track.hasCover, coverCache, url, downloaded, localUrl])
 
   return (
     <div

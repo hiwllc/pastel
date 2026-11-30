@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useDownloads } from './downloads-context'
 import { useLibrary } from './library-context'
 import { createStreamUrlCache, nextIndex, previousTarget } from './queue'
 import { useSession } from './session-context'
@@ -40,6 +41,10 @@ const hasMediaSession = () => 'mediaSession' in navigator
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { api } = useSession()
   const { coverCache } = useLibrary()
+  const { localUrl } = useDownloads()
+  // Por ref: o cache de URLs é criado uma vez e precisa da versão atual
+  const localUrlRef = useRef(localUrl)
+  localUrlRef.current = localUrl
   const audioRef = useRef<HTMLAudioElement>(null)
 
   const [queue, setQueue] = useState<Array<CloudTrack>>([])
@@ -63,7 +68,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const urls = useMemo(
     () =>
       createStreamUrlCache({
+        // Baixada pra offline: toca do celular (blob:, não vence), sem rede
         fetchUrl: async (trackId) => {
+          const local = await localUrlRef.current('audio', trackId)
+          if (local) {
+            return { url: local, expiresAt: Number.POSITIVE_INFINITY }
+          }
           if (!api) throw new Error('Sem sessão')
           return api.streamUrl(trackId)
         },
@@ -305,14 +315,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     })
     navigator.mediaSession.metadata = metadata
     registerMediaActions()
-    if (current.hasCover && coverCache) {
-      void coverCache.get(current.id).then((url) => {
+    if (current.hasCover) {
+      // Online, a URL assinada (a tela bloqueada carrega melhor que blob:);
+      // offline, a capa baixada
+      const coverUrl = navigator.onLine
+        ? coverCache?.get(current.id)
+        : localUrl('cover', current.id)
+      void coverUrl?.then((url) => {
         if (url && navigator.mediaSession.metadata === metadata) {
           metadata.artwork = [{ src: url, sizes: '512x512' }]
         }
       })
     }
-  }, [current, coverCache, registerMediaActions])
+  }, [current, coverCache, localUrl, registerMediaActions])
 
   useEffect(() => {
     if (hasMediaSession()) {

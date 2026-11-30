@@ -13,32 +13,52 @@ type PastelDb = DBSchema & {
   }
   // serverTime do último sync de cada lista
   meta: { key: string; value: number }
+  // Faixas baixadas pra ouvir offline (o arquivo fica no Cache Storage)
+  downloads: {
+    key: string
+    value: { trackId: string; bytes: number; downloadedAt: number }
+  }
+  // Playlists marcadas pra ficar no celular
+  offlinePlaylists: {
+    key: string
+    value: { playlistId: string; enabledAt: number }
+  }
 }
 
 export type LocalDb = IDBPDatabase<PastelDb>
 
+const STORES = [
+  'tracks',
+  'playlists',
+  'covers',
+  'meta',
+  'downloads',
+  'offlinePlaylists',
+] as const
+
 export function openLocalDb(name = 'pastel'): Promise<LocalDb> {
-  return openDB<PastelDb>(name, 1, {
-    upgrade(db) {
-      db.createObjectStore('tracks', { keyPath: 'id' })
-      db.createObjectStore('playlists', { keyPath: 'id' })
-      db.createObjectStore('covers', { keyPath: 'trackId' })
-      db.createObjectStore('meta')
+  return openDB<PastelDb>(name, 2, {
+    // Por versão: quem já tinha a 1 só ganha os stores novos
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('tracks', { keyPath: 'id' })
+        db.createObjectStore('playlists', { keyPath: 'id' })
+        db.createObjectStore('covers', { keyPath: 'trackId' })
+        db.createObjectStore('meta')
+      }
+      if (oldVersion < 2) {
+        db.createObjectStore('downloads', { keyPath: 'trackId' })
+        db.createObjectStore('offlinePlaylists', { keyPath: 'playlistId' })
+      }
     },
   })
 }
 
 // Ao sair (ou trocar de conta): nada do que está aqui vale mais
 export async function clearLocalDb(db: LocalDb) {
-  const tx = db.transaction(
-    ['tracks', 'playlists', 'covers', 'meta'],
-    'readwrite',
-  )
+  const tx = db.transaction(STORES, 'readwrite')
   await Promise.all([
-    tx.objectStore('tracks').clear(),
-    tx.objectStore('playlists').clear(),
-    tx.objectStore('covers').clear(),
-    tx.objectStore('meta').clear(),
+    ...STORES.map((store) => tx.objectStore(store).clear()),
     tx.done,
   ])
 }

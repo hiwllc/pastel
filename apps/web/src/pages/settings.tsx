@@ -1,8 +1,10 @@
 import { CaretLeft } from 'phosphor-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useDownloads } from '../downloads-context'
 import { useLibrary } from '../library-context'
 import { useSession } from '../session-context'
+import { formatBytes } from '../utils'
 
 function formatTime(timestamp: number | null) {
   return timestamp === null
@@ -49,6 +51,8 @@ export function SettingsPage() {
         </button>
       </section>
 
+      <StorageSection />
+
       <button
         type="button"
         onClick={() => (isConfirming ? signOut() : setIsConfirming(true))}
@@ -64,5 +68,53 @@ export function SettingsPage() {
         Versão de {__APP_BUILD__}
       </p>
     </div>
+  )
+}
+
+// Quanto os downloads ocupam e o espaço livre que o navegador reporta
+function StorageSection() {
+  const { totalBytes, state, clearAll } = useDownloads()
+  const [estimate, setEstimate] = useState<{
+    usage: number
+    quota: number
+  } | null>(null)
+  const [isConfirming, setIsConfirming] = useState(false)
+  const count = state.downloaded.size
+
+  useEffect(() => {
+    void navigator.storage
+      ?.estimate?.()
+      .then((value) =>
+        setEstimate({ usage: value.usage ?? 0, quota: value.quota ?? 0 }),
+      )
+      .catch(() => {})
+  }, [])
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-medium">Downloads</h3>
+      <p className="text-sm text-pastel-500">
+        {count === 0
+          ? 'Nenhuma música baixada. Abra uma playlist e toque em “Baixar pra ouvir offline”.'
+          : `${count} ${count === 1 ? 'música' : 'músicas'} · ${formatBytes(totalBytes)}`}
+        {estimate && estimate.quota > 0
+          ? ` · ${formatBytes(Math.max(0, estimate.quota - estimate.usage))} livres pro app`
+          : null}
+      </p>
+      {count > 0 ? (
+        <button
+          type="button"
+          onClick={() =>
+            isConfirming ? void clearAll() : setIsConfirming(true)
+          }
+          onBlur={() => setIsConfirming(false)}
+          className="w-full rounded-xl bg-pastel-200 px-4 py-3 text-sm text-pastel-700"
+        >
+          {isConfirming
+            ? 'Confirmar? Vai precisar baixar de novo'
+            : 'Apagar downloads'}
+        </button>
+      ) : null}
+    </section>
   )
 }

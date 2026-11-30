@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { type ApiClient, createApiClient } from './api'
+import { OFFLINE_CACHE } from './blob-store'
 import { clearLocalDb, openLocalDb } from './db'
 import { clearSession, loadSession, type Session, saveSession } from './session'
 
@@ -42,6 +43,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void openLocalDb()
       .then(clearLocalDb)
       .catch(() => {})
+    // As músicas baixadas também (podem ser centenas de MB)
+    void caches?.delete(OFFLINE_CACHE).catch(() => {})
   }, [])
 
   const api = useMemo(

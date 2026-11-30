@@ -1,5 +1,6 @@
 import { CaretLeft, Play } from 'phosphor-react'
 import { Link, useParams } from 'react-router-dom'
+import { DownloadPanel } from '../components/download-panel'
 import { EmptyState } from '../components/empty-state'
 import { TrackRow } from '../components/track-row'
 import { useLibrary } from '../library-context'
@@ -54,6 +55,7 @@ export function PlaylistPage() {
             </button>
           ) : null}
         </div>
+        {tracks.length > 0 ? <DownloadPanel playlist={playlist} /> : null}
       </div>
 
       {tracks.length === 0 ? (
