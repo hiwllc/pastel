@@ -1,7 +1,12 @@
 import type { CloudPlaylist, CloudTrack } from '@pastel/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearLocalDb, type LocalDb, openLocalDb } from './db'
-import { readLibrary, resolvePlaylistTracks, syncLibrary } from './sync'
+import {
+  readLibrary,
+  resolvePlaylistTracks,
+  SYNC_OVERLAP_MS,
+  syncLibrary,
+} from './sync'
 
 const track = (
   id: string,
@@ -51,27 +56,30 @@ function fakeApi(responses: {
 }) {
   return {
     listTracks: vi.fn(
-      async () => responses.tracks.shift() ?? { tracks: [], serverTime: 0 },
+      async (_since?: number | null) =>
+        responses.tracks.shift() ?? { tracks: [], serverTime: 0 },
     ),
     listPlaylists: vi.fn(
-      async () =>
+      async (_since?: number | null) =>
         responses.playlists.shift() ?? { playlists: [], serverTime: 0 },
     ),
   }
 }
 
 describe('sync da biblioteca', () => {
-  it('primeira vez pede tudo; depois só desde o serverTime anterior', async () => {
+  it('primeira vez pede tudo; depois desde o serverTime anterior, com margem', async () => {
+    const serverTime = 10 * SYNC_OVERLAP_MS
     const api = fakeApi({
-      tracks: [{ tracks: [track('b'), track('a')], serverTime: 100 }],
-      playlists: [{ playlists: [playlist('p', ['a', 'b'])], serverTime: 100 }],
+      tracks: [{ tracks: [track('b'), track('a')], serverTime }],
+      playlists: [{ playlists: [playlist('p', ['a', 'b'])], serverTime }],
     })
 
     await syncLibrary(api, db)
     await syncLibrary(api, db)
 
-    expect(api.listTracks.mock.calls).toEqual([[null], [100]])
-    expect(api.listPlaylists.mock.calls).toEqual([[null], [100]])
+    const since = serverTime - SYNC_OVERLAP_MS
+    expect(api.listTracks.mock.calls).toEqual([[null], [since]])
+    expect(api.listPlaylists.mock.calls).toEqual([[null], [since]])
     const library = await readLibrary(db)
     expect(library.tracks.map((item) => item.id)).toEqual(['a', 'b'])
     expect(library.playlists.map((item) => item.id)).toEqual(['p'])
@@ -101,6 +109,35 @@ describe('sync da biblioteca', () => {
     const library = await readLibrary(db)
     expect(library.tracks.map((item) => item.title)).toEqual(['Renomeada'])
     expect(library.playlists).toEqual([])
+  })
+
+  it('não perde uma mudança gravada com horário anterior à marca', async () => {
+    // O desktop começou a enviar em 900, o celular sincronizou em 1000 (antes
+    // de a mudança ser salva) e só depois ela apareceu, com updated_at 900
+    const serverTime = 10 * SYNC_OVERLAP_MS
+    const api = fakeApi({
+      tracks: [],
+      playlists: [
+        { playlists: [playlist('p', ['a'])], serverTime },
+        {
+          playlists: [
+            playlist('p', ['a', 'b', 'c'], { updatedAt: serverTime - 100 }),
+          ],
+          serverTime: serverTime + 1000,
+        },
+      ],
+    })
+
+    await syncLibrary(api, db)
+    await syncLibrary(api, db)
+
+    const requestedSince = api.listPlaylists.mock.calls[1]?.[0] ?? 0
+    expect(requestedSince).toBeLessThan(serverTime - 100)
+    expect((await readLibrary(db)).playlists[0]?.trackIds).toEqual([
+      'a',
+      'b',
+      'c',
+    ])
   })
 
   it('mostra só faixas com áudio', async () => {

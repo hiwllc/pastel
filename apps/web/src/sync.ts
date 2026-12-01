@@ -6,6 +6,16 @@ type SyncApi = Pick<ApiClient, 'listTracks' | 'listPlaylists'>
 
 export type SyncResult = { tracks: number; playlists: number }
 
+// Margem ao pedir "o que mudou desde a última vez". A API grava updated_at com
+// o horário em que o envio do desktop começou, não quando ele foi salvo: se o
+// celular sincronizar no meio desse envio, a marca passa por cima da mudança e
+// ela nunca chegaria. Pedir com folga traz de novo algumas coisas já vistas,
+// o que não faz mal (put sobrescreve, remoção repetida não acha nada)
+export const SYNC_OVERLAP_MS = 5 * 60_000
+
+const withOverlap = (since: number | undefined) =>
+  since === undefined ? null : Math.max(0, since - SYNC_OVERLAP_MS)
+
 // Aplica as mudanças desde o último sync. Primeira vez (sem marca): lista
 // completa. Depois: só o que mudou, incluindo os avisos de remoção
 // (deletedAt), que tiram o item da cópia local
@@ -19,8 +29,8 @@ export async function syncLibrary(
   ])
 
   const [trackChanges, playlistChanges] = await Promise.all([
-    api.listTracks(tracksSince ?? null),
-    api.listPlaylists(playlistsSince ?? null),
+    api.listTracks(withOverlap(tracksSince)),
+    api.listPlaylists(withOverlap(playlistsSince)),
   ])
 
   const tx = db.transaction(['tracks', 'playlists', 'meta'], 'readwrite')
