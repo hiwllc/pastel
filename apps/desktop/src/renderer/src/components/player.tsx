@@ -3,6 +3,7 @@ import {
   Heart,
   Pause,
   Play,
+  Shuffle,
   SkipBack,
   SkipForward,
   SpeakerLow,
@@ -56,6 +57,8 @@ export function Player() {
     skipNext,
     skipPrevious,
     toggleCurrentTrackLiked,
+    isShuffle,
+    toggleShuffle,
   } = usePlayer()
   const { deleteTrack } = useLibrary()
   const buildAddToPlaylistItem = useAddToPlaylistMenuItem()
@@ -234,6 +237,21 @@ export function Player() {
         {/* controls */}
         <div className="space-y-2">
           <div className="flex items-center justify-evenly">
+            <Tooltip label={isShuffle ? 'Desligar aleatório' : 'Aleatório'}>
+              <button
+                type="button"
+                onClick={toggleShuffle}
+                aria-label="Aleatório"
+                aria-pressed={isShuffle}
+                className={cn(
+                  'hover:text-pastel-300',
+                  isShuffle ? 'text-accent-pink' : 'text-pastel-400',
+                )}
+              >
+                <Shuffle size={16} weight={isShuffle ? 'bold' : 'regular'} />
+              </button>
+            </Tooltip>
+
             <Tooltip label="Faixa anterior">
               <button
                 type="button"
@@ -269,6 +287,9 @@ export function Player() {
                 <SkipForward size={16} />
               </button>
             </Tooltip>
+
+            {/* Mesmo tamanho do aleatório, pra manter o play no centro */}
+            <span aria-hidden className="size-4" />
           </div>
 
           <div className="w-full flex items-center gap-2">

@@ -1,4 +1,11 @@
-import { CaretDown, Pause, Play, SkipBack, SkipForward } from 'phosphor-react'
+import {
+  CaretDown,
+  Pause,
+  Play,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+} from 'phosphor-react'
 import { useState } from 'react'
 import { usePlayer } from '../player-context'
 import { formatDuration } from '../utils'
@@ -18,6 +25,8 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
     next,
     previous,
     seek,
+    shuffle,
+    toggleShuffle,
   } = usePlayer()
   // Enquanto arrasta, mostra a posição do dedo (o áudio só pula ao soltar)
   const [dragging, setDragging] = useState<number | null>(null)
@@ -88,7 +97,18 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-center gap-10">
+      <div className="mt-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={toggleShuffle}
+          className={`flex size-11 items-center justify-center rounded-full ${
+            shuffle ? 'bg-pastel-200 text-pastel-900' : 'text-pastel-400'
+          }`}
+          aria-label="Aleatório"
+          aria-pressed={shuffle}
+        >
+          <Shuffle size={22} weight={shuffle ? 'bold' : 'regular'} />
+        </button>
         <button
           type="button"
           onClick={previous}
@@ -121,6 +141,8 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
         >
           <SkipForward size={32} weight="fill" />
         </button>
+        {/* Espaço do mesmo tamanho do aleatório, pra manter o play no centro */}
+        <span className="size-11" />
       </div>
     </div>
   )

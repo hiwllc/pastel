@@ -18,6 +18,45 @@ export function previousTarget(
   return { kind: 'track', index: index - 1 }
 }
 
+// Ordem aleatória a partir de uma faixa: ela vem primeiro e o resto é
+// embaralhado (Fisher-Yates), então nenhuma repete antes de a fila acabar e
+// "anterior" volta pela mesma ordem
+export function shuffledFrom<T>(
+  list: Array<T>,
+  startIndex: number,
+  random: () => number = Math.random,
+): Array<T> {
+  const first = list[startIndex]
+  if (first === undefined) {
+    return [...list]
+  }
+  const rest = list.filter((_, index) => index !== startIndex)
+  for (let i = rest.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1))
+    ;[rest[i], rest[j]] = [rest[j], rest[i]]
+  }
+  return [first, ...rest]
+}
+
+// Liga/desliga persistido no aparelho (best-effort: modo privado pode negar)
+const SHUFFLE_STORAGE_KEY = 'pastel:shuffle'
+
+export function loadShuffle(): boolean {
+  try {
+    return localStorage.getItem(SHUFFLE_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function saveShuffle(enabled: boolean) {
+  try {
+    localStorage.setItem(SHUFFLE_STORAGE_KEY, enabled ? '1' : '0')
+  } catch {
+    // Sem armazenamento: vale só nesta sessão
+  }
+}
+
 // URLs de streaming valem 6 h; renova com folga pra não vencer no meio da faixa
 const STREAM_REFRESH_MARGIN_MS = 30 * 60 * 1000
 

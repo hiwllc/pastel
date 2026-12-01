@@ -10,8 +10,10 @@ import {
 } from 'react'
 import type { LibraryTrack } from '../../shared/library'
 import { buildMediaUrl } from '../../shared/player'
+import { shuffledFrom } from '../../shared/shuffle'
 import { loadLastTrack, saveLastTrack } from './last-track-storage'
 import { useLibrary } from './library-context'
+import { loadShuffle, saveShuffle } from './shuffle-storage'
 
 export type PlaySource = {
   id: number
@@ -36,6 +38,8 @@ type PlayerContextValue = {
   skipNext: () => void
   skipPrevious: () => void
   toggleCurrentTrackLiked: () => Promise<void>
+  isShuffle: boolean
+  toggleShuffle: () => void
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -76,6 +80,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [isAutoplay, setIsAutoplay] = useState(false)
   const sessionHistoryRef = useRef<Array<number>>([])
   const currentTrackIdRef = useRef<number | null>(null)
+  const [isShuffle, setIsShuffle] = useState(loadShuffle)
+  // Ids na ordem embaralhada da fila atual. null = ainda não sorteada (é
+  // sorteada no primeiro skip, a partir da faixa tocando) ou aleatório desligado
+  const shuffleOrderRef = useRef<Array<number> | null>(null)
 
   // Começa uma faixa nova (nunca o toggle de pause/resume da mesma faixa)
   const startTrack = useCallback(
@@ -125,6 +133,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      // Fila nova (outra playlist/biblioteca): sorteia de novo no próximo skip
+      shuffleOrderRef.current = null
       startTrack(track, {
         sourcePlaylist: source ? { id: source.id, name: source.name } : null,
         queue: source ? source.queue : null,
@@ -205,6 +215,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [startTrack],
   )
 
+  // Próxima/anterior na ordem embaralhada. Sorteia (a partir da faixa atual)
+  // quando ainda não há ordem ou quando a faixa atual não está nela — ex.: a
+  // Biblioteca carregou mais páginas e a fila mudou
+  const shuffleTarget = useCallback(
+    (
+      queue: Array<LibraryTrack>,
+      currentId: number,
+      direction: 1 | -1,
+    ): LibraryTrack | undefined => {
+      let order = shuffleOrderRef.current
+      if (!order?.includes(currentId)) {
+        const index = queue.findIndex((track) => track.id === currentId)
+        if (index === -1) {
+          return undefined
+        }
+        order = shuffledFrom(
+          queue.map((track) => track.id),
+          index,
+        )
+        shuffleOrderRef.current = order
+      }
+      const targetId = order[order.indexOf(currentId) + direction]
+      return queue.find((track) => track.id === targetId)
+    },
+    [],
+  )
+
+  const toggleShuffle = useCallback(() => {
+    setIsShuffle((enabled) => {
+      saveShuffle(!enabled)
+      return !enabled
+    })
+    // Ligando: sorteia a partir da faixa atual no próximo skip. Desligando:
+    // segue a ordem original a partir dela
+    shuffleOrderRef.current = null
+  }, [])
+
   const skipBy = useCallback(
     (direction: 1 | -1) => {
       if (!currentTrack) {
@@ -212,8 +259,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
 
       const queue = playlistQueueRef.current ?? tracks
-      const index = queue.findIndex((track) => track.id === currentTrack.id)
-      const target = index === -1 ? undefined : queue[index + direction]
+      const target =
+        // Nas recomendações (fila já acabou) o aleatório não se aplica
+        isShuffle && !isAutoplay
+          ? shuffleTarget(queue, currentTrack.id, direction)
+          : queue[
+              queue.findIndex((track) => track.id === currentTrack.id) +
+                direction
+            ]
 
       if (target) {
         startTrack(target, {
@@ -234,6 +287,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       startTrack,
       sourcePlaylist,
       isAutoplay,
+      isShuffle,
+      shuffleTarget,
       playRecommendation,
     ],
   )
@@ -406,6 +461,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       skipNext,
       skipPrevious,
       toggleCurrentTrackLiked,
+      isShuffle,
+      toggleShuffle,
     }),
     [
       currentTrack,
@@ -423,6 +480,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       skipNext,
       skipPrevious,
       toggleCurrentTrackLiked,
+      isShuffle,
+      toggleShuffle,
     ],
   )
 

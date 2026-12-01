@@ -11,7 +11,14 @@ import {
 } from 'react'
 import { useDownloads } from './downloads-context'
 import { useLibrary } from './library-context'
-import { createStreamUrlCache, nextIndex, previousTarget } from './queue'
+import {
+  createStreamUrlCache,
+  loadShuffle,
+  nextIndex,
+  previousTarget,
+  saveShuffle,
+  shuffledFrom,
+} from './queue'
 import { useSession } from './session-context'
 
 export type PlaySource =
@@ -32,6 +39,8 @@ type PlayerContextValue = {
   next: () => void
   previous: () => void
   seek: (seconds: number) => void
+  shuffle: boolean
+  toggleShuffle: () => void
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -55,6 +64,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [shuffle, setShuffle] = useState(loadShuffle)
+  const shuffleRef = useRef(shuffle)
+  shuffleRef.current = shuffle
+  // A fila na ordem de onde veio (playlist/biblioteca): é pra ela que se volta
+  // ao desligar o aleatório. `queue` é a ordem que está tocando
+  const originalQueueRef = useRef<Array<CloudTrack>>([])
 
   // Os handlers do <audio> e da Media Session são registrados uma vez e leem
   // a fila por ref (sem isso, fechariam sobre a fila do primeiro render)
@@ -148,13 +163,40 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         else audio.pause()
         return
       }
-      setQueue(list)
-      queueRef.current = list
+      originalQueueRef.current = list
+      const order = shuffleRef.current ? shuffledFrom(list, at) : list
+      const start = shuffleRef.current ? 0 : at
+      setQueue(order)
+      queueRef.current = order
       setSource(from)
-      startAt(list, at)
+      startAt(order, start)
     },
     [startAt],
   )
+
+  // Troca a ordem sem interromper a faixa atual: ligando, ela vira a primeira
+  // da ordem embaralhada; desligando, segue a ordem original a partir dela
+  const toggleShuffle = useCallback(() => {
+    const enabled = !shuffleRef.current
+    shuffleRef.current = enabled
+    setShuffle(enabled)
+    saveShuffle(enabled)
+
+    const original = originalQueueRef.current
+    const current = queueRef.current[indexRef.current]
+    if (!current) return
+    const originalIndex = original.findIndex((track) => track.id === current.id)
+    if (originalIndex === -1) return
+
+    const order = enabled ? shuffledFrom(original, originalIndex) : original
+    const at = enabled ? 0 : originalIndex
+    queueRef.current = order
+    indexRef.current = at
+    setQueue(order)
+    setIndex(at)
+    // A próxima mudou: pré-carrega a nova pro "ended" com a tela bloqueada
+    prefetchNext(order, at)
+  }, [prefetchNext])
 
   const toggle = useCallback(() => {
     const audio = audioRef.current
@@ -354,6 +396,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       next,
       previous,
       seek,
+      shuffle,
+      toggleShuffle,
     }),
     [
       current,
@@ -369,6 +413,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       next,
       previous,
       seek,
+      shuffle,
+      toggleShuffle,
     ],
   )
 

@@ -10,7 +10,7 @@ import { resolvePlaylistTracks } from '../sync'
 export function PlaylistPage() {
   const { id } = useParams()
   const { playlists, tracksById, isLoading } = useLibrary()
-  const { play } = usePlayer()
+  const { play, shuffle } = usePlayer()
   const playlist = playlists.find((item) => item.id === id)
 
   if (!playlist) {
@@ -48,7 +48,14 @@ export function PlaylistPage() {
           {tracks.length > 0 ? (
             <button
               type="button"
-              onClick={() => play(tracks, 0, source)}
+              onClick={() =>
+                // Com aleatório ligado, nem a primeira faixa é sempre a mesma
+                play(
+                  tracks,
+                  shuffle ? Math.floor(Math.random() * tracks.length) : 0,
+                  source,
+                )
+              }
               className="flex shrink-0 items-center gap-2 rounded-full bg-pastel-900 px-5 py-2.5 text-sm font-medium text-pastel-50"
             >
               <Play size={16} weight="fill" /> Tocar
