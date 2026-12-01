@@ -49,3 +49,15 @@ Pré-requisito no GitHub: Settings → Actions → General → "Allow GitHub Act
 ## Fora do git
 
 `apps/radio/data/` (banco + cache de áudio, centenas de MB), `.env`, `spikes/*/out/` (áudio convertido) e `spikes/pwa-audio/tracks.json` (tem a URL pública do bucket; o modelo é o `tracks.example.json`).
+
+## Backlog (desktop + celular)
+
+Ideias combinadas, ainda não agendadas. Não implementar sem ser pedido.
+
+- [ ] **Modo aleatório (shuffle)** no desktop e no PWA: botão ao lado de anterior/próxima. Embaralha a fila atual (playlist ou biblioteca de onde a faixa começou) com Fisher-Yates, sem repetir até a fila acabar; a faixa tocando vira a primeira da ordem embaralhada e "anterior" volta por essa mesma ordem. Desligar retoma a ordem original a partir da faixa atual. Estado on/off persistido (`localStorage` no desktop, IndexedDB no PWA). Os botões da tela bloqueada seguem a ordem embaralhada (mesmo `skipNext`/`skipPrevious`).
+- [ ] **Curtidas e histórico do celular voltando pro desktop** (hoje o sync é só desktop → nuvem → celular).
+- [ ] **Pareamento no iOS sem digitar código** (o app da Tela de Início não enxerga o armazenamento do Safari).
+- [ ] **Card de compartilhamento pro Instagram** da faixa tocando.
+- [ ] Avisos de deprecação do Node 20 nas actions do CI.
+
+Decidido **não** fazer: normalização de volume (estilo -14 LUFS do Spotify). As faixas tocam no volume do master, de propósito.
