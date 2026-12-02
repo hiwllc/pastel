@@ -1,24 +1,31 @@
 name: CI
 
+# Todo push na main: testa e, se passar, publica a API e o app do celular na
+# Cloudflare. PRs só testam. Botão (Actions → CI → Run workflow): roda de novo
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -45,3 +52,67 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Um deploy por vez, sem cancelar no meio (a migração pode estar rodando)
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Sem credenciais da Cloudflare
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::Deploy pulado - falta o secret CLOUDFLARE_API_TOKEN (ver README, Deploy automático)"
+
+      - name: Checkout
+        if: env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        if: env.HAS_TOKEN == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - name: Setup Node
+        if: env.HAS_TOKEN == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Só a API e o app do celular: sem Electron nem ffmpeg
+      - name: Install dependencies
+        if: env.HAS_TOKEN == 'true'
+        run: pnpm install --frozen-lockfile --filter "@pastel/api..." --filter "@pastel/web..."
+
+      # Antes de publicar qualquer coisa: se o build quebrar, nada muda no ar
+      - name: Build do app do celular
+        if: env.HAS_TOKEN == 'true'
+        run: pnpm --filter @pastel/web build
+
+      # Nesta ordem: banco, API, app. Cada um só depende do que já está no ar
+      - name: Migrações do banco
+        if: env.HAS_TOKEN == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @pastel/api db:migrate:remote
+
+      - name: Publicar a API
+        if: env.HAS_TOKEN == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @pastel/api run deploy
+
+      - name: Publicar o app do celular
+        if: env.HAS_TOKEN == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @pastel/api exec wrangler pages deploy ../web/dist --project-name pastel-app --branch main

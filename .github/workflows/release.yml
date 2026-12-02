@@ -50,7 +50,7 @@ jobs:
     steps:
       - name: Checkout (só pra forçar versão)
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # O release-please lê a config direto do GitHub (não do checkout), então
       # a versão forçada precisa ser commitada na main antes de ele rodar
@@ -72,7 +72,7 @@ jobs:
 
       - name: release-please
         id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -97,17 +97,17 @@ jobs:
       TAG: ${{ inputs.rebuild_tag || needs.release-please.outputs.tag_name }}
     steps:
       - name: Checkout da tag da release
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -157,7 +157,7 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
 

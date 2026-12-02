@@ -26,6 +26,12 @@ Como as peças da nuvem se conversam: o desktop envia faixas e playlists pra `ap
 - `pnpm install` na raiz instala tudo. Os scripts da raiz delegam: `pnpm dev`/`build`/`build:mac` vão pro desktop (`--filter pastelplay`), `pnpm dev:web`/`build:web` pro app do celular, `pnpm dev:api` pra API, e `pnpm typecheck`/`lint`/`test` rodam em todos os pacotes (`-r`). É isso que o CI (`.github/workflows/ci.yml`) chama.
 - O release (`.github/workflows/release.yml`) roda o `electron-builder` com `pnpm --filter pastelplay exec`, ou seja, dentro de `apps/desktop`.
 
+## Deploy da API e do app do celular
+
+Todo push na `main` publica os dois, no job `deploy` do `ci.yml`, depois que os testes passam: migrações do D1 → Worker → Cloudflare Pages. Precisa dos secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` no GitHub (README, "Deploy automático"); sem eles o job só avisa e termina verde (forks). Publica sempre, sem filtrar por pasta alterada: um deploy que falhou é refeito pelo próximo push.
+
+**Migração precisa funcionar com a API antiga**, que continua no ar até o passo seguinte, e com desktops antigos, que atualizam quando a pessoa quiser: adicionar coluna pode, renomear ou apagar não.
+
 ## Release do app desktop
 
 Automatizado com release-please (`release-please-config.json` + `.release-please-manifest.json` na raiz):
@@ -58,6 +64,6 @@ Ideias combinadas, ainda não agendadas. Não implementar sem ser pedido.
 - [x] **Curtidas e histórico do celular voltando pro desktop**: nos dois sentidos, por `POST /v1/activity`. Curtida: vale a mudança mais recente (`likedChangedAt`, que também data o descurtir). Última reprodução: vale a maior. Cada lado guarda o que a API ainda não confirmou (`activity_dirty` no desktop, store `pendingActivity` no celular), envia antes de buscar e tenta de novo depois. Só vale pra faixas que estão na nuvem.
 - [x] **Pareamento no iOS sem digitar código**: no iPhone, a página do QR sai sem manifest, então o ícone da Tela de Início guarda o endereço com o código e o app instalado pareia sozinho. Detalhes em `apps/web/CLAUDE.md`. **Falta conferir num iPhone de verdade**; se o iOS abrir na raiz, o código continua na tela pra digitar.
 - [x] **Card de compartilhamento pro Instagram** da faixa tocando, no celular (imagem 1080×1920 pelo menu de compartilhar do sistema). O desktop não tem.
-- [ ] Avisos de deprecação do Node 20 nas actions do CI.
+- [x] Avisos de deprecação do Node 20 nas actions do CI (todas em versões que rodam no Node 24).
 
 Decidido **não** fazer: normalização de volume (estilo -14 LUFS do Spotify). As faixas tocam no volume do master, de propósito.

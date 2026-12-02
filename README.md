@@ -94,6 +94,13 @@ O endereço fixo é `https://<nome-do-seu-app>.pages.dev`. Os endereços com pre
 3. Envie músicas (menu **⋯ → Enviar pra nuvem**) ou playlists inteiras (**⋯ → Sincronizar com a nuvem** na página da playlist).
 4. Em **Nuvem → Conectar celular**, escaneie o QR Code. No iPhone: com a página do QR aberta, adicione o app à Tela de Início e abra pelo ícone em até 10 minutos; ele se conecta sozinho (se pedir o código, é o que aparece na página).
 
+### Deploy automático
+
+Com os dois secrets abaixo em **Settings → Secrets and variables → Actions**, todo push na `main` que passa nos testes aplica as migrações e publica a API e o app do celular. Sem eles, o job só avisa que pulou.
+
+- `CLOUDFLARE_API_TOKEN`: em [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens), use o modelo **Edit Cloudflare Workers** e acrescente **Account → D1 → Edit** e **Account → Cloudflare Pages → Edit**, limitado à sua conta.
+- `CLOUDFLARE_ACCOUNT_ID`: aparece em `npx wrangler whoami`.
+
 ### Valores que são do dono deste repositório
 
 Num fork, troque estes valores pelos seus:
@@ -102,6 +109,7 @@ Num fork, troque estes valores pelos seus:
 | --- | --- |
 | `apps/api/wrangler.jsonc` | `database_id`, `ALLOWED_ORIGINS`, `WEB_APP_URL` |
 | `apps/web/.env.production` | `VITE_API_URL` |
+| `.github/workflows/ci.yml` | `--project-name` do app do celular |
 | `apps/desktop/electron-builder.yml` | `publish.owner` (pra onde as releases vão) |
 | `apps/desktop/docs/index.html` | links da landing page |
 
