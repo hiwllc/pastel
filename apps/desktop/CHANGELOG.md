@@ -4,6 +4,14 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.6](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.5...v0.1.0-beta.6) (2026-12-02)
+
+
+### Adicionado
+
+* curtidas e histórico sincronizados entre o celular e o desktop ([f677bdf](https://github.com/hiwllc/pastel/commit/f677bdf59f104eb2ad04aae425141c166094bbaa))
+* modo aleatório no desktop e no celular ([c1466b3](https://github.com/hiwllc/pastel/commit/c1466b3c713ed78d0775ea46f937b3189f23b4b7))
+
 ## [0.1.0-beta.5](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.4...v0.1.0-beta.5) (2026-11-30)
 
 
