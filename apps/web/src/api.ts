@@ -1,4 +1,5 @@
 import type {
+  ActivityRequest,
   ApiError,
   DeviceTokenResponse,
   PlaylistListResponse,
@@ -102,6 +103,8 @@ export function createApiClient({
       request<TrackListResponse>(`/v1/tracks${since(updatedSince)}`),
     listPlaylists: (updatedSince: number | null = null) =>
       request<PlaylistListResponse>(`/v1/playlists${since(updatedSince)}`),
+    sendActivity: (body: ActivityRequest) =>
+      request<void>('/v1/activity', { method: 'POST', body }),
     streamUrl: (trackId: string) =>
       request<SignedUrl>(`/v1/tracks/${trackId}/stream`),
     coverUrl: (trackId: string) =>

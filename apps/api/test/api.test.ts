@@ -5,6 +5,7 @@ import type {
   PairingCodeResponse,
   PlaylistListResponse,
   SignedUrl,
+  TrackActivity,
   TrackListResponse,
 } from '@pastel/shared'
 import { describe, expect, it } from 'vitest'
@@ -316,6 +317,123 @@ describe('faixas', () => {
     expect(sync.tracks).toEqual([
       expect.objectContaining({ id: TRACK_B, deletedAt: expect.any(Number) }),
     ])
+  })
+})
+
+describe('curtidas e histórico', () => {
+  const START = 1_800_000_000_000
+
+  async function withTrack() {
+    const context = setup()
+    const { token } = await context.bootstrap()
+    await context.putTrack(token)
+    return {
+      ...context,
+      token,
+      send: (activities: Array<TrackActivity>, as = token) =>
+        context.call('/v1/activity', {
+          method: 'POST',
+          token: as,
+          body: context.json({ activities }),
+        }),
+      read: async () =>
+        (await (
+          await context.call(`/v1/tracks/${TRACK_A}`, { token })
+        ).json()) as CloudTrack,
+    }
+  }
+
+  it('a mudança mais recente vence, mesmo chegando fora de ordem', async () => {
+    const { send, read, advance } = await withTrack()
+    advance(10_000)
+
+    const unlike = { likedAt: null, changedAt: START + 5000 }
+    const like = { likedAt: START + 1000, changedAt: START + 1000 }
+    expect((await send([{ trackId: TRACK_A, liked: unlike }])).status).toBe(204)
+    await send([{ trackId: TRACK_A, liked: like }])
+
+    expect(await read()).toMatchObject({
+      likedAt: null,
+      likedChangedAt: START + 5000,
+    })
+  })
+
+  it('guarda a reprodução mais recente e aparece no sync incremental', async () => {
+    const { send, call, token, advance } = await withTrack()
+    advance(10_000)
+    await send([{ trackId: TRACK_A, lastPlayedAt: START + 9000 }])
+    await send([{ trackId: TRACK_A, lastPlayedAt: START + 2000 }])
+
+    const { tracks } = (await (
+      await call(`/v1/tracks?updatedSince=${START}`, { token })
+    ).json()) as TrackListResponse
+    expect(tracks).toMatchObject([
+      { id: TRACK_A, lastPlayedAt: START + 9000, updatedAt: START + 10_000 },
+    ])
+  })
+
+  it('relógio adiantado vale como agora; faixa inexistente é ignorada', async () => {
+    const { send, read } = await withTrack()
+    const response = await send([
+      { trackId: TRACK_B, lastPlayedAt: START },
+      {
+        trackId: TRACK_A,
+        liked: { likedAt: START, changedAt: START + 999_999_999 },
+        lastPlayedAt: START + 999_999_999,
+      },
+    ])
+    expect(response.status).toBe(204)
+    expect(await read()).toMatchObject({
+      likedChangedAt: START,
+      lastPlayedAt: START,
+    })
+  })
+
+  it('reenviar a faixa não desfaz curtida nem reprodução mais nova', async () => {
+    const { send, read, putTrack, token, advance } = await withTrack()
+    advance(10_000)
+    await send([
+      {
+        trackId: TRACK_A,
+        liked: { likedAt: START + 5000, changedAt: START + 5000 },
+        lastPlayedAt: START + 5000,
+      },
+    ])
+    const expected = { likedAt: START + 5000, lastPlayedAt: START + 5000 }
+
+    // Desktop antigo (sem likedChangedAt) e desktop com uma mudança mais velha
+    await putTrack(token, TRACK_A, { likedAt: null, lastPlayedAt: null })
+    expect(await read()).toMatchObject(expected)
+    await putTrack(token, TRACK_A, {
+      likedAt: null,
+      likedChangedAt: START + 1000,
+      lastPlayedAt: START + 1000,
+    })
+    expect(await read()).toMatchObject(expected)
+
+    await putTrack(token, TRACK_A, {
+      likedAt: null,
+      likedChangedAt: START + 6000,
+    })
+    expect((await read()).likedAt).toBeNull()
+  })
+
+  it('recusa lote grande demais e id inválido', async () => {
+    const { send } = await withTrack()
+    const many = Array.from({ length: 101 }, () => ({ trackId: TRACK_A }))
+    expect((await send(many)).status).toBe(400)
+    expect((await send([{ trackId: 'x' }])).status).toBe(400)
+  })
+
+  it('um usuário não mexe na faixa do outro', async () => {
+    const { send, read, sqlite } = await withTrack()
+    sqlite.exec("INSERT INTO users (id, created_at) VALUES ('outro', 1)")
+    sqlite.exec("UPDATE devices SET user_id = 'outro'")
+    await send([{ trackId: TRACK_A, lastPlayedAt: START }])
+    sqlite.exec(
+      "UPDATE devices SET user_id = (SELECT id FROM users WHERE id != 'outro')",
+    )
+    expect((await read()).lastPlayedAt).toBeNull()
   })
 })
 

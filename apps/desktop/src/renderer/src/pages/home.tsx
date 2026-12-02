@@ -32,11 +32,21 @@ export function HomePage() {
   const [userName, setUserName] = useState<string | null>(null)
 
   useEffect(() => {
-    window.api.library
-      .listRecentlyPlayed(RECENTLY_PLAYED_LIMIT)
-      .then(setRecentlyPlayed)
-      .catch(() => {})
-      .finally(() => setIsLoadingRecentlyPlayed(false))
+    const load = () =>
+      window.api.library
+        .listRecentlyPlayed(RECENTLY_PLAYED_LIMIT)
+        .then(setRecentlyPlayed)
+        .catch(() => {})
+        .finally(() => setIsLoadingRecentlyPlayed(false))
+
+    void load()
+
+    // Tocou no celular com esta tela aberta
+    return window.api.library.onActivityChanged(({ playsChanged }) => {
+      if (playsChanged) {
+        void load()
+      }
+    })
   }, [])
 
   useEffect(() => {

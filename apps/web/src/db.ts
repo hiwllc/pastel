@@ -1,4 +1,4 @@
-import type { CloudPlaylist, CloudTrack } from '@pastel/shared'
+import type { CloudPlaylist, CloudTrack, TrackActivity } from '@pastel/shared'
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb'
 
 // Cópia local da biblioteca da nuvem (IndexedDB): o app abre na hora, mesmo
@@ -23,6 +23,8 @@ type PastelDb = DBSchema & {
     key: string
     value: { playlistId: string; enabledAt: number }
   }
+  // Curtidas e reproduções que a API ainda não confirmou (activity.ts)
+  pendingActivity: { key: string; value: TrackActivity }
 }
 
 export type LocalDb = IDBPDatabase<PastelDb>
@@ -34,10 +36,11 @@ const STORES = [
   'meta',
   'downloads',
   'offlinePlaylists',
+  'pendingActivity',
 ] as const
 
 export function openLocalDb(name = 'pastel'): Promise<LocalDb> {
-  return openDB<PastelDb>(name, 2, {
+  return openDB<PastelDb>(name, 3, {
     // Por versão: quem já tinha a 1 só ganha os stores novos
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
@@ -49,6 +52,9 @@ export function openLocalDb(name = 'pastel'): Promise<LocalDb> {
       if (oldVersion < 2) {
         db.createObjectStore('downloads', { keyPath: 'trackId' })
         db.createObjectStore('offlinePlaylists', { keyPath: 'playlistId' })
+      }
+      if (oldVersion < 3) {
+        db.createObjectStore('pendingActivity', { keyPath: 'trackId' })
       }
     },
   })

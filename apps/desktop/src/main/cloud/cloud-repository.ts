@@ -28,6 +28,7 @@ export type TrackForUpload = {
   genre: string | null
   duration: number | null
   likedAt: number | null
+  likedChangedAt: number | null
   lastPlayedAt: number | null
   coverData: Buffer | null
   coverMimeType: string | null
@@ -49,6 +50,7 @@ export function createCloudRepository(database: AppDatabase) {
           genre: tracks.genre,
           duration: tracks.duration,
           likedAt: tracks.likedAt,
+          likedChangedAt: tracks.likedChangedAt,
           lastPlayedAt: tracks.lastPlayedAt,
           coverData: tracks.coverData,
           coverMimeType: tracks.coverMimeType,

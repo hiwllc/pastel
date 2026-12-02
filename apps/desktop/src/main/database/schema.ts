@@ -14,7 +14,14 @@ export const tracks = sqliteTable('tracks', {
   album: text('album'),
   genre: text('genre'),
   likedAt: integer('liked_at'),
+  // Última vez que a curtida mudou (curtir ou descurtir): no sync com a nuvem
+  // vale a mudança mais recente
+  likedChangedAt: integer('liked_changed_at'),
   lastPlayedAt: integer('last_played_at'),
+  // Curtida/reprodução que a nuvem ainda não confirmou
+  activityDirty: integer('activity_dirty', { mode: 'boolean' })
+    .notNull()
+    .default(true),
   coverData: blob('cover_data', { mode: 'buffer' }),
   coverMimeType: text('cover_mime_type'),
   duration: integer('duration'),

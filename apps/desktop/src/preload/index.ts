@@ -1,7 +1,10 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron'
 import type { CloudPlaylistStatus, CloudTrackStatus } from '../shared/cloud'
 import { type AppApi, IPC_CHANNELS } from '../shared/ipc'
-import type { LibraryScanProgress } from '../shared/library'
+import type {
+  LibraryActivityChange,
+  LibraryScanProgress,
+} from '../shared/library'
 import type { PlayerTrayCommand } from '../shared/player'
 
 const api: AppApi = {
@@ -27,6 +30,20 @@ const api: AppApi = {
     toggleLiked: (id) =>
       ipcRenderer.invoke(IPC_CHANNELS.libraryToggleLiked, id),
     recordPlay: (id) => ipcRenderer.invoke(IPC_CHANNELS.libraryRecordPlay, id),
+    onActivityChanged: (callback) => {
+      const listener = (
+        _event: IpcRendererEvent,
+        change: LibraryActivityChange,
+      ) => callback(change)
+
+      ipcRenderer.on(IPC_CHANNELS.libraryActivityChanged, listener)
+
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.libraryActivityChanged,
+          listener,
+        )
+    },
     listRecentlyPlayed: (limit) =>
       ipcRenderer.invoke(IPC_CHANNELS.libraryListRecentlyPlayed, limit),
     listGenres: () => ipcRenderer.invoke(IPC_CHANNELS.libraryListGenres),

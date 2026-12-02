@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushActivity, recordLikeToggle, recordPlay } from './activity'
 import { ApiRequestError } from './api'
 import { type CoverCache, createCoverCache } from './covers'
 import { type LocalDb, openLocalDb } from './db'
@@ -29,6 +30,9 @@ type LibraryContextValue = {
   lastSyncedAt: number | null
   syncError: string | null
   sync: () => Promise<void>
+  toggleLiked: (trackId: string) => void
+  // Começou a tocar: entra nas tocadas recentemente (também no desktop)
+  markPlayed: (trackId: string) => void
   // null até o banco abrir
   coverCache: CoverCache | null
 }
@@ -126,6 +130,33 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibility)
   }, [sync, lastSyncedAt])
 
+  // Grava no celular, atualiza a tela e tenta mandar já; sem internet, vai no
+  // próximo sync
+  const applyActivity = useCallback(
+    async (record: typeof recordPlay, trackId: string) => {
+      if (!db) return
+      const updated = await record(db, trackId)
+      if (!updated) return
+      setTracks((current) =>
+        current.map((track) => (track.id === trackId ? updated : track)),
+      )
+      setAllTracksById((current) => new Map(current).set(trackId, updated))
+      if (api) await flushActivity(api, db)
+    },
+    [db, api],
+  )
+
+  const toggleLiked = useCallback(
+    (trackId: string) =>
+      void applyActivity(recordLikeToggle, trackId).catch(() => {}),
+    [applyActivity],
+  )
+  const markPlayed = useCallback(
+    (trackId: string) =>
+      void applyActivity(recordPlay, trackId).catch(() => {}),
+    [applyActivity],
+  )
+
   const coverCache = useMemo(
     () => (db && api ? createCoverCache({ api, db }) : null),
     [db, api],
@@ -143,6 +174,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       lastSyncedAt,
       syncError,
       sync,
+      toggleLiked,
+      markPlayed,
     }),
     [
       coverCache,
@@ -155,6 +188,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       lastSyncedAt,
       syncError,
       sync,
+      toggleLiked,
+      markPlayed,
     ],
   )
 

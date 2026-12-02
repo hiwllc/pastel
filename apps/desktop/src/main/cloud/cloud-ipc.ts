@@ -5,6 +5,7 @@ import type {
   CloudDevice,
   CloudPairingCodeResult,
 } from '../../shared/cloud'
+import type { ActivitySync } from './activity-sync'
 import { type CloudApiClient, CloudApiError } from './api-client'
 import type { CloudConfigStore } from './config-store'
 import type { CloudSyncService } from './sync-service'
@@ -12,6 +13,7 @@ import type { CloudSyncService } from './sync-service'
 type Dependencies = {
   configStore: CloudConfigStore
   service: CloudSyncService
+  activity?: ActivitySync
   createClient: (options: { apiUrl: string; token?: string }) => CloudApiClient
 }
 
@@ -57,6 +59,7 @@ function describeConnectError(
 export function createCloudIpcHandlers({
   configStore,
   service,
+  activity,
   createClient,
 }: Dependencies) {
   return {
@@ -90,6 +93,7 @@ export function createCloudIpcHandlers({
         }
         await configStore.save({ ...connection, token: result.token })
         void service.resume()
+        void activity?.sync()
         return { ok: true, connection }
       } catch (error) {
         return { ok: false, error: describeConnectError(error, params.mode) }
@@ -106,6 +110,7 @@ export function createCloudIpcHandlers({
       }
       await configStore.clear()
       service.reset()
+      activity?.reset()
     },
 
     // Código pra conectar o celular (ou outro computador) na mesma conta

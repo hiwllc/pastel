@@ -15,7 +15,7 @@ packages/
 spikes/      testes descartáveis; pwa-audio validou a PWA no iPhone (fase 0 do plano de nuvem)
 ```
 
-Como as peças da nuvem se conversam: o desktop envia faixas e playlists pra `apps/api` (fase 2) e gera o código/QR de pareamento; o `apps/web` pareia por esse QR e só lê da API (fase 3). Os três usam o contrato de `@pastel/shared`. O desktop ainda tem os tipos locais próprios em `apps/desktop/src/shared` (ids numéricos do SQLite local, que não são os mesmos da nuvem). Qualquer resposta nova da API ganha um tipo em `@pastel/shared` usado nos dois lados: `GET /v1/devices` devolvia `{ devices }` e o desktop esperava a lista direto, e só o teste de ponta a ponta pegou isso, porque não havia tipo compartilhado.
+Como as peças da nuvem se conversam: o desktop envia faixas e playlists pra `apps/api` (fase 2) e gera o código/QR de pareamento; o `apps/web` pareia por esse QR e lê da API, escrevendo só curtidas e reproduções (fase 3). Os três usam o contrato de `@pastel/shared`. O desktop ainda tem os tipos locais próprios em `apps/desktop/src/shared` (ids numéricos do SQLite local, que não são os mesmos da nuvem). Qualquer resposta nova da API ganha um tipo em `@pastel/shared` usado nos dois lados: `GET /v1/devices` devolvia `{ devices }` e o desktop esperava a lista direto, e só o teste de ponta a ponta pegou isso, porque não havia tipo compartilhado.
 
 `@pastel/shared` exporta `./src/index.ts` direto (`exports` no package.json), sem etapa de build: quem importa (wrangler/esbuild, Vite, electron-vite) compila o TS. Dependência por `workspace:*`.
 
@@ -55,7 +55,7 @@ Pré-requisito no GitHub: Settings → Actions → General → "Allow GitHub Act
 Ideias combinadas, ainda não agendadas. Não implementar sem ser pedido.
 
 - [x] **Modo aleatório (shuffle)** no desktop e no PWA: botão ao lado de anterior/próxima, on/off persistido em `localStorage` nos dois. Regra comum: a faixa tocando vira a primeira de uma ordem embaralhada com Fisher-Yates (`shuffledFrom`, em `apps/web/src/queue.ts` e `apps/desktop/src/shared/shuffle.ts`), sem repetir até a fila acabar; "anterior" volta por essa ordem; desligar retoma a ordem original a partir da faixa atual. **PWA**: troca a própria `queue` (guarda a original num ref) e já pré-carrega a nova próxima; "Tocar" da playlist começa numa faixa sorteada. **Desktop**: a ordem é sorteada no primeiro skip a partir da faixa atual (`shuffleOrderRef`) e zerada a cada `play()` de uma fila nova; nas recomendações automáticas (fila acabou) o aleatório não se aplica. Limitação aceita: na Biblioteca do desktop, embaralha só as páginas já carregadas (a fila é `useLibrary().tracks`, paginada).
-- [ ] **Curtidas e histórico do celular voltando pro desktop** (hoje o sync é só desktop → nuvem → celular).
+- [x] **Curtidas e histórico do celular voltando pro desktop**: nos dois sentidos, por `POST /v1/activity`. Curtida: vale a mudança mais recente (`likedChangedAt`, que também data o descurtir). Última reprodução: vale a maior. Cada lado guarda o que a API ainda não confirmou (`activity_dirty` no desktop, store `pendingActivity` no celular), envia antes de buscar e tenta de novo depois. Só vale pra faixas que estão na nuvem.
 - [ ] **Pareamento no iOS sem digitar código** (o app da Tela de Início não enxerga o armazenamento do Safari).
 - [ ] **Card de compartilhamento pro Instagram** da faixa tocando.
 - [ ] Avisos de deprecação do Node 20 nas actions do CI.

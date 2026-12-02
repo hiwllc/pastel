@@ -31,6 +31,7 @@ import { COVER_PROTOCOL_SCHEME } from '../shared/cover'
 import { registerRoute } from '../shared/electron-router'
 import { IPC_CHANNELS } from '../shared/ipc'
 import type {
+  LibraryActivityChange,
   LibraryListParams,
   LibraryRecommendParams,
 } from '../shared/library'
@@ -39,6 +40,8 @@ import {
   type PlayerTrayCommand,
   type TrayPlayerState,
 } from '../shared/player'
+import { createActivityRepository } from './cloud/activity-repository'
+import { createActivitySync } from './cloud/activity-sync'
 import { createCloudApiClient } from './cloud/api-client'
 import { createCloudIpcHandlers } from './cloud/cloud-ipc'
 import { createCloudRepository } from './cloud/cloud-repository'
@@ -59,6 +62,11 @@ import { createPlaylistRepository } from './playlist-repository'
 import { buildTrayMenuTemplate } from './tray-menu'
 
 app.setName('Pastelplay')
+
+// Curtidas e histórico vindos do celular: ao abrir, ao focar a janela (no
+// máximo a cada 30 s) e de tempos em tempos com o app aberto
+const ACTIVITY_FOCUS_INTERVAL_MS = 30_000
+const ACTIVITY_POLL_INTERVAL_MS = 5 * 60_000
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -158,14 +166,25 @@ app.whenReady().then(() => {
   })
   const cloudTempDir = join(app.getPath('temp'), 'pastelplay-cloud')
   mkdirSync(cloudTempDir, { recursive: true })
+  const getCloudClient = async () => {
+    const config = await cloudConfigStore.load()
+    return config
+      ? createCloudApiClient({ apiUrl: config.apiUrl, token: config.token })
+      : null
+  }
+  const activitySync = createActivitySync({
+    repository: createActivityRepository(database),
+    getClient: getCloudClient,
+    notify: (change: LibraryActivityChange) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.libraryActivityChanged, change)
+      }
+    },
+  })
   const cloudService = createCloudSyncService({
     repository: createCloudRepository(database),
-    getClient: async () => {
-      const config = await cloudConfigStore.load()
-      return config
-        ? createCloudApiClient({ apiUrl: config.apiUrl, token: config.token })
-        : null
-    },
+    getClient: getCloudClient,
+    onTrackSynced: () => void activitySync.sync(),
     hashFile,
     // Resolvido só no primeiro envio: sem ffmpeg pro SO, só o envio falha
     transcode: (input, output) =>
@@ -195,6 +214,7 @@ app.whenReady().then(() => {
   const cloudHandlers = createCloudIpcHandlers({
     configStore: cloudConfigStore,
     service: cloudService,
+    activity: activitySync,
     createClient: createCloudApiClient,
   })
 
@@ -211,6 +231,7 @@ app.whenReady().then(() => {
     playlistRepository,
     scanLibrary,
     cloudHooks: cloudService,
+    onActivity: () => void activitySync.sync(),
     confirmLibraryReset: async () => {
       // A caixinha só faz sentido conectado; desmarcada por padrão, porque o
       // reset é local e o celular pode estar usando o que está na nuvem
@@ -368,6 +389,20 @@ app.whenReady().then(() => {
   createTray()
   // Retoma envios que ficaram pela metade quando o app fechou
   void cloudService.resume()
+
+  let lastActivitySync = Date.now()
+  const syncActivity = () => {
+    lastActivitySync = Date.now()
+    void activitySync.sync()
+  }
+  syncActivity()
+  setInterval(syncActivity, ACTIVITY_POLL_INTERVAL_MS)
+  app.on('browser-window-focus', () => {
+    if (Date.now() - lastActivitySync > ACTIVITY_FOCUS_INTERVAL_MS) {
+      syncActivity()
+    }
+  })
+
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(buildApplicationMenuTemplate()),
   )

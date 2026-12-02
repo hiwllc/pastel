@@ -25,6 +25,8 @@ type Dependencies = {
   removeFile: (path: string) => Promise<void>
   notify: (status: CloudTrackStatus) => void
   notifyPlaylist: (status: CloudPlaylistStatus) => void
+  // A faixa chegou à nuvem: curtida/reprodução feita durante o envio já pode ir
+  onTrackSynced?: () => void
   randomUUID: () => string
   now: () => number
 }
@@ -200,6 +202,7 @@ export function createCloudSyncService(deps: Dependencies) {
       genre: track.genre,
       durationMs: track.duration,
       likedAt: track.likedAt,
+      likedChangedAt: track.likedChangedAt,
       lastPlayedAt: track.lastPlayedAt,
     })
 
@@ -239,6 +242,7 @@ export function createCloudSyncService(deps: Dependencies) {
     }
 
     emit(trackId, 'synced')
+    deps.onTrackSynced?.()
   }
 
   // Manda o "manifesto": nome + hashes das faixas na ordem. Pode citar faixas

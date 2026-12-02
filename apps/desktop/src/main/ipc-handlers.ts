@@ -32,6 +32,8 @@ export type LibraryResetConfirmation = {
 }
 
 type IpcHandlerDependencies = {
+  // Curtiu ou tocou: hora de mandar pra nuvem
+  onActivity?: () => void
   cloudHooks?: CloudHooks
   repository: LibraryRepository
   playlistRepository: PlaylistRepository
@@ -54,6 +56,7 @@ export function createIpcHandlers({
   getUserName,
   scanLibrary,
   cloudHooks,
+  onActivity,
   random = Math.random,
   now = Date.now,
 }: IpcHandlerDependencies) {
@@ -109,8 +112,15 @@ export function createIpcHandlers({
 
       return { deleted }
     },
-    toggleLiked: (id: number) => repository.toggleLiked(id),
-    recordPlay: (id: number) => repository.recordPlay(id),
+    toggleLiked: (id: number) => {
+      const result = repository.toggleLiked(id)
+      onActivity?.()
+      return result
+    },
+    recordPlay: (id: number) => {
+      repository.recordPlay(id)
+      onActivity?.()
+    },
     listRecentlyPlayed: (limit: number) => repository.listRecentlyPlayed(limit),
     listGenres: () => repository.listGenres(),
     recommendNext: ({

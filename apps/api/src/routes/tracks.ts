@@ -1,6 +1,7 @@
 import {
   AUDIO_CONTENT_TYPES,
   COVER_CONTENT_TYPES,
+  MAX_ACTIVITIES_PER_REQUEST,
   MAX_AUDIO_BYTES,
   MAX_COVER_BYTES,
   type SignedUrl,
@@ -9,6 +10,7 @@ import {
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
+  applyActivities,
   getTrackRow,
   listTracks,
   setTrackObject,
@@ -39,7 +41,24 @@ const metadataSchema = z.object({
   genre: nullableText,
   durationMs: z.number().int().nonnegative().nullable().optional(),
   likedAt: nullableTimestamp,
+  likedChangedAt: nullableTimestamp,
   lastPlayedAt: nullableTimestamp,
+})
+
+const timestamp = z.number().int().nonnegative()
+
+const activitySchema = z.object({
+  activities: z
+    .array(
+      z.object({
+        trackId: z.string().regex(new RegExp(`^${TRACK_ID_PATTERN}$`)),
+        liked: z
+          .object({ likedAt: timestamp.nullable(), changedAt: timestamp })
+          .optional(),
+        lastPlayedAt: timestamp.optional(),
+      }),
+    )
+    .max(MAX_ACTIVITIES_PER_REQUEST),
 })
 
 const uploadRequestSchema = z.object({
@@ -82,6 +101,14 @@ export function trackRoutes(
       serverTime,
     }
     return c.json(body)
+  })
+
+  // Curtidas e reproduções de qualquer aparelho, em lote (o celular junta as
+  // que fez offline)
+  app.post('/activity', async (c) => {
+    const { activities } = await parseJson(c, activitySchema)
+    await applyActivities(c.env.DB, c.get('userId'), activities, now())
+    return c.body(null, 204)
   })
 
   app.get(`/tracks/:id{${TRACK_ID_PATTERN}}`, async (c) => {
@@ -205,14 +232,14 @@ export function trackRoutes(
       )
     }
 
-    const timestamp = now()
+    const completedAt = now()
     await setTrackObject(c.env.DB, {
       userId,
       trackId,
       kind,
       key,
       sizeBytes: object.size,
-      now: timestamp,
+      now: completedAt,
     })
 
     const updated = await getTrackRow(c.env.DB, userId, trackId)

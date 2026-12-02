@@ -262,6 +262,29 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // Curtidas feitas no celular: mesmo caminho das feitas aqui
+  useEffect(
+    () =>
+      window.api.library.onActivityChanged(({ likes }) => {
+        if (likes.length === 0) {
+          return
+        }
+        const likedById = new Map(likes.map((like) => [like.id, like.likedAt]))
+        setTracks((current) =>
+          current.map((track) => {
+            const likedAt = likedById.get(track.id)
+            return likedAt === undefined ? track : { ...track, likedAt }
+          }),
+        )
+        for (const like of likes) {
+          for (const listener of likedListenersRef.current) {
+            listener(like)
+          }
+        }
+      }),
+    [],
+  )
+
   const value = useMemo<LibraryContextValue>(
     () => ({
       tracks,

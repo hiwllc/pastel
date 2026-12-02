@@ -2,6 +2,7 @@ import type {
   CloudPlaylist,
   CloudTrack,
   Device,
+  TrackActivity,
   TrackMetadataInput,
 } from '@pastel/shared'
 
@@ -18,6 +19,7 @@ type TrackRow = {
   cover_key: string | null
   size_bytes: number | null
   liked_at: number | null
+  liked_changed_at: number | null
   last_played_at: number | null
   updated_at: number
   deleted_at: number | null
@@ -42,6 +44,7 @@ export function toCloudTrack(row: TrackRow): CloudTrack {
     hasAudio: row.audio_key !== null,
     hasCover: row.cover_key !== null,
     likedAt: row.liked_at,
+    likedChangedAt: row.liked_changed_at,
     lastPlayedAt: row.last_played_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
@@ -205,7 +208,7 @@ export async function takePairingCode(
 // ---------- faixas ----------
 
 const TRACK_COLUMNS =
-  'id, title, artist, album, genre, duration_ms, audio_key, cover_key, size_bytes, liked_at, last_played_at, updated_at, deleted_at'
+  'id, title, artist, album, genre, duration_ms, audio_key, cover_key, size_bytes, liked_at, liked_changed_at, last_played_at, updated_at, deleted_at'
 
 export async function getTrackRow(
   db: D1Database,
@@ -218,7 +221,34 @@ export async function getTrackRow(
     .first<TrackRow>()
 }
 
-// Campos opcionais ausentes no input mantêm o valor salvo; `null` explícito limpa
+// Curtida que vale depois de um PUT. O reenvio de uma faixa não pode desfazer
+// uma curtida mais nova feita em outro aparelho
+function resolveLiked(
+  existing: TrackRow | null,
+  input: TrackMetadataInput,
+  now: number,
+): Pick<TrackRow, 'liked_at' | 'liked_changed_at'> {
+  const current = {
+    liked_at: existing?.liked_at ?? null,
+    liked_changed_at: existing?.liked_changed_at ?? null,
+  }
+  if (input.likedAt === undefined) {
+    return current
+  }
+  const changedAt =
+    input.likedChangedAt == null ? null : Math.min(input.likedChangedAt, now)
+  // Sem data de mudança (desktop antigo): só vale se a nuvem também não tem
+  const wins =
+    changedAt === null
+      ? current.liked_changed_at === null
+      : changedAt >= (current.liked_changed_at ?? current.liked_at ?? 0)
+  return wins
+    ? { liked_at: input.likedAt, liked_changed_at: changedAt }
+    : current
+}
+
+// Campos opcionais ausentes no input mantêm o valor salvo; `null` explícito
+// limpa. Exceções: curtida (resolveLiked) e última reprodução (vale a maior)
 export async function upsertTrack(
   db: D1Database,
   userId: string,
@@ -242,21 +272,24 @@ export async function upsertTrack(
     audio_key: existing?.audio_key ?? null,
     cover_key: existing?.cover_key ?? null,
     size_bytes: existing?.size_bytes ?? null,
-    liked_at: pick('likedAt', existing?.liked_at) as number | null,
-    last_played_at: pick('lastPlayedAt', existing?.last_played_at) as
-      | number
-      | null,
+    ...resolveLiked(existing, input, now),
+    last_played_at:
+      Math.max(
+        existing?.last_played_at ?? 0,
+        Math.min(input.lastPlayedAt ?? 0, now),
+      ) || null,
     updated_at: now,
     deleted_at: null,
   }
 
   await db
     .prepare(
-      `INSERT INTO tracks (user_id, ${TRACK_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO tracks (user_id, ${TRACK_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          title = excluded.title, artist = excluded.artist, album = excluded.album,
          genre = excluded.genre, duration_ms = excluded.duration_ms,
-         liked_at = excluded.liked_at, last_played_at = excluded.last_played_at,
+         liked_at = excluded.liked_at, liked_changed_at = excluded.liked_changed_at,
+         last_played_at = excluded.last_played_at,
          updated_at = excluded.updated_at, deleted_at = NULL`,
     )
     .bind(
@@ -271,6 +304,7 @@ export async function upsertTrack(
       row.cover_key,
       row.size_bytes,
       row.liked_at,
+      row.liked_changed_at,
       row.last_played_at,
       row.updated_at,
       row.deleted_at,
@@ -278,6 +312,50 @@ export async function upsertTrack(
     .run()
 
   return toCloudTrack(row)
+}
+
+// Cada UPDATE só pega se for mais novo que o que está salvo, então reenviar ou
+// chegar fora de ordem não desfaz nada (e não mexe no updated_at à toa). As
+// datas vêm do relógio do aparelho: no futuro, valem como agora, senão um
+// relógio adiantado travaria a curtida até lá
+export async function applyActivities(
+  db: D1Database,
+  userId: string,
+  activities: Array<TrackActivity>,
+  now: number,
+): Promise<void> {
+  const statements: Array<D1PreparedStatement> = []
+
+  for (const { trackId, liked, lastPlayedAt } of activities) {
+    if (liked) {
+      const changedAt = Math.min(liked.changedAt, now)
+      statements.push(
+        db
+          .prepare(
+            `UPDATE tracks SET liked_at = ?, liked_changed_at = ?, updated_at = ?
+             WHERE user_id = ? AND id = ? AND deleted_at IS NULL
+               AND COALESCE(liked_changed_at, liked_at, 0) < ?`,
+          )
+          .bind(liked.likedAt, changedAt, now, userId, trackId, changedAt),
+      )
+    }
+    if (lastPlayedAt !== undefined) {
+      const playedAt = Math.min(lastPlayedAt, now)
+      statements.push(
+        db
+          .prepare(
+            `UPDATE tracks SET last_played_at = ?, updated_at = ?
+             WHERE user_id = ? AND id = ? AND deleted_at IS NULL
+               AND COALESCE(last_played_at, 0) < ?`,
+          )
+          .bind(playedAt, now, userId, trackId, playedAt),
+      )
+    }
+  }
+
+  if (statements.length > 0) {
+    await db.batch(statements)
+  }
 }
 
 // Com `updatedSince`, inclui as removidas (o sync precisa saber delas);

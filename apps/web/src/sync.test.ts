@@ -22,6 +22,7 @@ const track = (
   hasAudio: true,
   hasCover: false,
   likedAt: null,
+  likedChangedAt: null,
   lastPlayedAt: null,
   updatedAt: 1,
   deletedAt: null,
@@ -55,6 +56,7 @@ function fakeApi(responses: {
   playlists: Array<{ playlists: Array<CloudPlaylist>; serverTime: number }>
 }) {
   return {
+    sendActivity: vi.fn(async () => {}),
     listTracks: vi.fn(
       async (_since?: number | null) =>
         responses.tracks.shift() ?? { tracks: [], serverTime: 0 },

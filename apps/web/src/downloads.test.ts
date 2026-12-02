@@ -18,6 +18,7 @@ const track = (
   hasAudio: true,
   hasCover: false,
   likedAt: null,
+  likedChangedAt: null,
   lastPlayedAt: null,
   updatedAt: 1,
   deletedAt: null,

@@ -151,11 +151,17 @@ export function createLibraryRepository(
         .from(tracks)
         .where(eq(tracks.id, id))
         .get()
-      const likedAt = row?.likedAt ? null : Date.now()
+      const now = Date.now()
+      const likedAt = row?.likedAt ? null : now
 
       database
         .update(tracks)
-        .set({ likedAt, updatedAt: Date.now() })
+        .set({
+          likedAt,
+          likedChangedAt: now,
+          activityDirty: true,
+          updatedAt: now,
+        })
         .where(eq(tracks.id, id))
         .run()
 
@@ -164,7 +170,7 @@ export function createLibraryRepository(
     recordPlay: (id) => {
       database
         .update(tracks)
-        .set({ lastPlayedAt: Date.now() })
+        .set({ lastPlayedAt: Date.now(), activityDirty: true })
         .where(eq(tracks.id, id))
         .run()
     },

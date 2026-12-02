@@ -28,6 +28,7 @@ function makeTrack(
     genre: 'House',
     duration: 180000,
     likedAt: null,
+    likedChangedAt: null,
     lastPlayedAt: null,
     coverData: null,
     coverMimeType: null,

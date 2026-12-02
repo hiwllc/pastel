@@ -66,3 +66,9 @@ export type LibraryResetResult = {
 export type LibraryToggleLikedResult = {
   likedAt: number | null
 }
+
+// Curtidas e reproduções que chegaram de outro aparelho (push do main)
+export type LibraryActivityChange = {
+  likes: Array<{ id: number; likedAt: number | null }>
+  playsChanged: boolean
+}

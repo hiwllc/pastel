@@ -1,18 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { Bindings } from '../src/env'
 
-// D1 de verdade em memória (SQLite do Node), com a mesma migração de produção.
+// D1 de verdade em memória (SQLite do Node), com as mesmas migrações de produção.
 // Implementa só o pedaço da API do D1 que o db.ts usa.
 export function createTestDatabase(): { db: D1Database; sqlite: DatabaseSync } {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(
-    readFileSync(
-      new URL('../migrations/0001_init.sql', import.meta.url),
-      'utf8',
-    ),
-  )
+  const migrations = new URL('../migrations/', import.meta.url)
+  for (const file of readdirSync(migrations).sort()) {
+    sqlite.exec(readFileSync(new URL(file, migrations), 'utf8'))
+  }
 
   type Value = string | number | null
   const statement = (sql: string, values: Array<Value>) => ({

@@ -1,4 +1,5 @@
 import type {
+  ActivityRequest,
   ApiError,
   CloudPlaylist,
   CloudTrack,
@@ -7,6 +8,7 @@ import type {
   PairingCodeResponse,
   PlaylistInput,
   SignedUrl,
+  TrackListResponse,
   TrackMetadataInput,
   UploadKind,
 } from '@pastel/shared'
@@ -113,6 +115,12 @@ export function createCloudApiClient({
         method: 'PUT',
         body: input,
       }),
+    listTracks: (updatedSince: number | null) =>
+      request<TrackListResponse>(
+        `/v1/tracks${updatedSince === null ? '' : `?updatedSince=${updatedSince}`}`,
+      ),
+    sendActivity: (body: ActivityRequest) =>
+      request<void>('/v1/activity', { method: 'POST', body }),
     putPlaylist: (playlistId: string, input: PlaylistInput) =>
       request<CloudPlaylist>(`/v1/playlists/${playlistId}`, {
         method: 'PUT',

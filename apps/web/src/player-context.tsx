@@ -49,7 +49,9 @@ const hasMediaSession = () => 'mediaSession' in navigator
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { api } = useSession()
-  const { coverCache } = useLibrary()
+  const { coverCache, markPlayed } = useLibrary()
+  const markPlayedRef = useRef(markPlayed)
+  markPlayedRef.current = markPlayed
   const { localUrl } = useDownloads()
   // Por ref: o cache de URLs é criado uma vez e precisa da versão atual
   const localUrlRef = useRef(localUrl)
@@ -79,6 +81,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   indexRef.current = index
   // Uma recuperação de URL vencida por faixa, pra não entrar em loop
   const retriedRef = useRef<string | null>(null)
+  // Uma reprodução por vez que a faixa começa (pausar/retomar e travar no meio
+  // disparam "playing" de novo)
+  const playRecordedRef = useRef(false)
 
   const urls = useMemo(
     () =>
@@ -124,6 +129,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const begin = (url: string) => {
         audio.src = url
+        playRecordedRef.current = false
         void audio.play().catch(() => {
           // Autoplay barrado (sem gesto do usuário): fica pausado, pronto
           setIsPlaying(false)
@@ -252,7 +258,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     const handlers: Record<string, () => void> = {
       play: () => setIsPlaying(true),
-      playing: () => setIsLoading(false),
+      playing: () => {
+        setIsLoading(false)
+        const track = queueRef.current[indexRef.current]
+        if (track && !playRecordedRef.current) {
+          playRecordedRef.current = true
+          markPlayedRef.current(track.id)
+        }
+      },
       pause: () => {
         setIsPlaying(false)
         updatePosition()

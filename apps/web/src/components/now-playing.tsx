@@ -1,5 +1,6 @@
 import {
   CaretDown,
+  Heart,
   Pause,
   Play,
   Shuffle,
@@ -7,6 +8,7 @@ import {
   SkipForward,
 } from 'phosphor-react'
 import { useState } from 'react'
+import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { formatDuration } from '../utils'
 import { CoverImage } from './cover-image'
@@ -28,6 +30,7 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
     shuffle,
     toggleShuffle,
   } = usePlayer()
+  const { tracksById, toggleLiked } = useLibrary()
   // Enquanto arrasta, mostra a posição do dedo (o áudio só pula ao soltar)
   const [dragging, setDragging] = useState<number | null>(null)
 
@@ -35,6 +38,8 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
     return null
   }
 
+  // A fila guarda uma cópia da faixa: a curtida atual está na biblioteca
+  const liked = (tracksById.get(current.id) ?? current).likedAt !== null
   const position = dragging ?? currentTime
   const total = duration || (current.durationMs ?? 0) / 1000
 
@@ -141,8 +146,17 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
         >
           <SkipForward size={32} weight="fill" />
         </button>
-        {/* Espaço do mesmo tamanho do aleatório, pra manter o play no centro */}
-        <span className="size-11" />
+        <button
+          type="button"
+          onClick={() => toggleLiked(current.id)}
+          className={`flex size-11 items-center justify-center ${
+            liked ? 'text-accent-pink-text' : 'text-pastel-400'
+          }`}
+          aria-label="Curtir"
+          aria-pressed={liked}
+        >
+          <Heart size={24} weight={liked ? 'fill' : 'regular'} />
+        </button>
       </div>
     </div>
   )

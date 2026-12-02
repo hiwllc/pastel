@@ -1,8 +1,9 @@
 import type { CloudPlaylist, CloudTrack } from '@pastel/shared'
+import { flushActivity, withPending } from './activity'
 import type { ApiClient } from './api'
 import type { LocalDb } from './db'
 
-type SyncApi = Pick<ApiClient, 'listTracks' | 'listPlaylists'>
+type SyncApi = Pick<ApiClient, 'listTracks' | 'listPlaylists' | 'sendActivity'>
 
 export type SyncResult = { tracks: number; playlists: number }
 
@@ -23,6 +24,10 @@ export async function syncLibrary(
   api: SyncApi,
   db: LocalDb,
 ): Promise<SyncResult> {
+  // Antes de buscar, pra lista já voltar com as curtidas daqui. Falhar não
+  // impede o sync: continua pendente e vai na próxima
+  await flushActivity(api, db).catch(() => {})
+
   const [tracksSince, playlistsSince] = await Promise.all([
     db.get('meta', 'tracksSince'),
     db.get('meta', 'playlistsSince'),
@@ -33,14 +38,25 @@ export async function syncLibrary(
     api.listPlaylists(withOverlap(playlistsSince)),
   ])
 
-  const tx = db.transaction(['tracks', 'playlists', 'meta'], 'readwrite')
+  const tx = db.transaction(
+    ['tracks', 'playlists', 'meta', 'pendingActivity'],
+    'readwrite',
+  )
+  const pending = new Map(
+    (await tx.objectStore('pendingActivity').getAll()).map((item) => [
+      item.trackId,
+      item,
+    ]),
+  )
   const tracks = tx.objectStore('tracks')
   const playlists = tx.objectStore('playlists')
   const writes: Array<Promise<unknown>> = []
 
   for (const track of trackChanges.tracks) {
     writes.push(
-      track.deletedAt === null ? tracks.put(track) : tracks.delete(track.id),
+      track.deletedAt === null
+        ? tracks.put(withPending(track, pending.get(track.id)))
+        : tracks.delete(track.id),
     )
   }
   for (const playlist of playlistChanges.playlists) {

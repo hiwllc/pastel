@@ -8,6 +8,7 @@ import type {
   CloudTrackStatus,
 } from './cloud'
 import type {
+  LibraryActivityChange,
   LibraryGenre,
   LibraryListParams,
   LibraryListResult,
@@ -31,6 +32,7 @@ export const IPC_CHANNELS = {
   libraryDeleteTrack: 'library:deleteTrack',
   libraryToggleLiked: 'library:toggleLiked',
   libraryRecordPlay: 'library:recordPlay',
+  libraryActivityChanged: 'library:activityChanged',
   libraryListRecentlyPlayed: 'library:listRecentlyPlayed',
   libraryListGenres: 'library:listGenres',
   libraryRecommendNext: 'library:recommendNext',
@@ -74,6 +76,9 @@ export type AppApi = {
     deleteTrack: (id: number) => Promise<{ deleted: boolean }>
     toggleLiked: (id: number) => Promise<LibraryToggleLikedResult>
     recordPlay: (id: number) => Promise<void>
+    onActivityChanged: (
+      callback: (change: LibraryActivityChange) => void,
+    ) => () => void
     listRecentlyPlayed: (limit: number) => Promise<Array<LibraryTrack>>
     listGenres: () => Promise<Array<LibraryGenre>>
     recommendNext: (

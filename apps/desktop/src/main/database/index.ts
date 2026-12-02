@@ -97,6 +97,31 @@ export function initializeDatabase() {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN last_played_at INTEGER')
   }
 
+  const hasLikedChangedAt = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('liked_changed_at')
+
+  if (!hasLikedChangedAt) {
+    sqlite.exec('ALTER TABLE tracks ADD COLUMN liked_changed_at INTEGER')
+    // Descurtir sempre gravou updated_at: é a melhor data que existe pra
+    // descurtidas antigas, que a nuvem ainda mostra como curtidas. Não pode ser
+    // "agora", senão venceria uma curtida já feita no celular
+    sqlite.exec(
+      'UPDATE tracks SET liked_changed_at = COALESCE(liked_at, updated_at)',
+    )
+  }
+
+  const hasActivityDirty = sqlite
+    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
+    .get('activity_dirty')
+
+  if (!hasActivityDirty) {
+    // Começa em 1: o que mudou depois do envio nunca tinha ido pra nuvem
+    sqlite.exec(
+      'ALTER TABLE tracks ADD COLUMN activity_dirty INTEGER NOT NULL DEFAULT 1',
+    )
+  }
+
   for (const column of ['content_hash', 'cloud_status', 'cloud_error']) {
     const exists = sqlite
       .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")

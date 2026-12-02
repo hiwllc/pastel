@@ -18,6 +18,8 @@ export type CloudTrack = {
   hasAudio: boolean
   hasCover: boolean
   likedAt: number | null
+  // Última vez que a curtida mudou (curtir ou descurtir); null = só a do envio
+  likedChangedAt: number | null
   lastPlayedAt: number | null
   updatedAt: number
   // Soft delete: a faixa continua aparecendo no sync pros outros dispositivos
@@ -32,8 +34,25 @@ export type TrackMetadataInput = {
   genre?: string | null
   durationMs?: number | null
   likedAt?: number | null
+  likedChangedAt?: number | null
   lastPlayedAt?: number | null
 }
+
+// Curtida e/ou reprodução feita num aparelho. Reenviar é inofensivo: a curtida
+// só vale se `changedAt` for mais recente que a da nuvem, e a reprodução, se
+// for depois da última
+export type TrackActivity = {
+  trackId: TrackId
+  liked?: { likedAt: number | null; changedAt: number }
+  lastPlayedAt?: number
+}
+
+// POST /v1/activity (responde 204). Faixas que não existem são ignoradas
+export type ActivityRequest = {
+  activities: Array<TrackActivity>
+}
+
+export const MAX_ACTIVITIES_PER_REQUEST = 100
 
 export type TrackListResponse = {
   tracks: Array<CloudTrack>
