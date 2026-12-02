@@ -1,4 +1,10 @@
-import { Export, MusicNotes, PlusCircle } from 'phosphor-react'
+import {
+  ClipboardText,
+  Copy,
+  Export,
+  MusicNotes,
+  PlusCircle,
+} from 'phosphor-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -7,7 +13,7 @@ import {
   guessDeviceName,
   normalizeApiUrl,
 } from '../api'
-import { isStandalone, shouldInstallFirst } from '../platform'
+import { isStandalone, parsePairingCode, shouldInstallFirst } from '../platform'
 import { useSession } from '../session-context'
 
 const inputClass =
@@ -27,7 +33,7 @@ function describeError(error: unknown): string {
 }
 
 // Pareamento: o QR do Pastelplay abre /pair?api=...&code=... e o app conecta
-// sozinho (no iPhone, no app instalado a partir dele: ver index.html). Sem o
+// sozinho (no iPhone, no app instalado a partir dele: ver public/_worker.js). Sem o
 // link, a pessoa digita o código mostrado no desktop.
 export function PairPage() {
   const { session, signIn } = useSession()
@@ -114,6 +120,20 @@ export function PairPage() {
     void claim(apiUrl, code)
   }
 
+  // Código copiado na página do QR: cola e já conecta
+  const handlePaste = async () => {
+    const text = await navigator.clipboard.readText().catch(() => null)
+    // null: a pessoa não deixou colar
+    if (text === null) return
+    const pasted = parsePairingCode(text)
+    if (!pasted) {
+      setError('O que está copiado não é um código do Pastel.')
+      return
+    }
+    setCode(pasted)
+    void claim(apiUrl, pasted)
+  }
+
   return (
     <main className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-8 px-6 py-[max(2rem,env(safe-area-inset-top))]">
       <div className="space-y-3 text-center">
@@ -129,6 +149,18 @@ export function PairPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {'clipboard' in navigator ? (
+          <button
+            type="button"
+            onClick={() => void handlePaste()}
+            disabled={isSubmitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-pastel-200 px-4 py-3 font-medium disabled:opacity-50"
+          >
+            <ClipboardText size={20} />
+            Colar código
+          </button>
+        ) : null}
+
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-pastel-700">Código</span>
           <input
@@ -196,6 +228,7 @@ function InstallFirst({
   code: string
   onUseBrowser: () => void
 }) {
+  const [copied, setCopied] = useState(false)
   const steps = [
     {
       icon: <Export size={20} />,
@@ -247,6 +280,19 @@ function InstallFirst({
         <p className="text-xs text-pastel-400">
           Vale por 10 minutos depois de gerado
         </p>
+        <button
+          type="button"
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(formatCode(code))
+              .then(() => setCopied(true))
+              .catch(() => {})
+          }
+          className="mt-3 inline-flex items-center gap-2 rounded-xl bg-pastel-200 px-4 py-2 text-sm font-medium"
+        >
+          <Copy size={18} />
+          {copied ? 'Copiado' : 'Copiar código'}
+        </button>
       </div>
 
       <button

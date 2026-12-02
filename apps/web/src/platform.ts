@@ -29,6 +29,12 @@ export function isStandalone(
   )
 }
 
+// "K7MP 2XQA" copiado do Safari → "K7MP2XQA"; null se não parece um código
+export function parsePairingCode(text: string): string | null {
+  const code = text.replace(/\s+/g, '').toUpperCase()
+  return /^[A-Z0-9]{8}$/.test(code) ? code : null
+}
+
 // Abriu o QR numa aba do Safari: melhor instalar antes de parear
 export function shouldInstallFirst(
   nav: NavigatorLike = navigator as NavigatorLike,

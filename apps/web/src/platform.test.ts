@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { isIos, shouldInstallFirst } from './platform'
+import { isIos, parsePairingCode, shouldInstallFirst } from './platform'
 
 const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
 const noStandalone = () => ({ matches: false })
 const standalone = () => ({ matches: true })
 
 describe('plataforma', () => {
+  it('reconhece o código colado, e só ele', () => {
+    expect(parsePairingCode(' k7mp 2xqa\n')).toBe('K7MP2XQA')
+    expect(parsePairingCode('https://exemplo.com')).toBeNull()
+    expect(parsePairingCode('')).toBeNull()
+  })
+
   it('reconhece iPhone e iPad (que se apresenta como Mac com toque)', () => {
     expect(isIos({ userAgent: iphone })).toBe(true)
     expect(
