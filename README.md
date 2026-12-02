@@ -92,7 +92,7 @@ O endereço fixo é `https://<nome-do-seu-app>.pages.dev`. Os endereços com pre
 1. Abra o Pastelplay (`pnpm dev`, ou gere o instalador com `pnpm build:mac`, `build:win` ou `build:linux`).
 2. Em **Nuvem**, conecte com o endereço da sua API e o `BOOTSTRAP_TOKEN` (só nessa primeira vez).
 3. Envie músicas (menu **⋯ → Enviar pra nuvem**) ou playlists inteiras (**⋯ → Sincronizar com a nuvem** na página da playlist).
-4. Em **Nuvem → Conectar celular**, escaneie o QR Code. No iPhone: adicione o app à Tela de Início, abra pelo ícone e digite o código mostrado. O app da Tela de Início não enxerga o que fica no Safari, então o pareamento precisa ser feito nele.
+4. Em **Nuvem → Conectar celular**, escaneie o QR Code. No iPhone: com a página do QR aberta, adicione o app à Tela de Início e abra pelo ícone em até 10 minutos; ele se conecta sozinho (se pedir o código, é o que aparece na página).
 
 ### Valores que são do dono deste repositório
 

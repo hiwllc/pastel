@@ -7,7 +7,7 @@ import {
   guessDeviceName,
   normalizeApiUrl,
 } from '../api'
-import { shouldInstallFirst } from '../platform'
+import { isStandalone, shouldInstallFirst } from '../platform'
 import { useSession } from '../session-context'
 
 const inputClass =
@@ -27,7 +27,8 @@ function describeError(error: unknown): string {
 }
 
 // Pareamento: o QR do Pastelplay abre /pair?api=...&code=... e o app conecta
-// sozinho. Sem o link, a pessoa digita o código mostrado no desktop.
+// sozinho (no iPhone, no app instalado a partir dele: ver index.html). Sem o
+// link, a pessoa digita o código mostrado no desktop.
 export function PairPage() {
   const { session, signIn } = useSession()
   const navigate = useNavigate()
@@ -70,6 +71,11 @@ export function PairPage() {
       navigate('/', { replace: true })
     } catch (claimError) {
       setError(describeError(claimError))
+      // O ícone da Tela de Início guarda o link do QR pra sempre: depois de
+      // desconectar, o código dele já não vale, e a pessoa digita outro
+      if (rawCode === linkCode) {
+        setCode('')
+      }
       setIsSubmitting(false)
     }
   }
@@ -88,7 +94,9 @@ export function PairPage() {
     }
   }, [linkApi, linkCode, session, installFirst])
 
-  if (session && !linkCode) {
+  // No app instalado pelo QR, o ícone sempre abre em /pair?code=…: já
+  // conectado, vai direto pra biblioteca
+  if (session && (!linkCode || isStandalone())) {
     return <Navigate to="/" replace />
   }
 
@@ -199,7 +207,7 @@ function InstallFirst({
     },
     {
       icon: <MusicNotes size={20} weight="fill" />,
-      text: 'Abra o Pastel pelo ícone novo e digite o código',
+      text: 'Abra o Pastel pelo ícone novo: ele se conecta sozinho',
     },
   ]
 
@@ -230,7 +238,9 @@ function InstallFirst({
       </ol>
 
       <div className="space-y-1 text-center">
-        <p className="text-xs text-pastel-500">Seu código</p>
+        <p className="text-xs text-pastel-500">
+          Se ele pedir um código, é este
+        </p>
         <p className="font-mono text-3xl tracking-[0.25em]">
           {formatCode(code)}
         </p>

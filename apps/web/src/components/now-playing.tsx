@@ -1,8 +1,10 @@
+import type { CloudTrack } from '@pastel/shared'
 import {
   CaretDown,
   Heart,
   Pause,
   Play,
+  ShareNetwork,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -12,6 +14,7 @@ import { useLibrary } from '../library-context'
 import { usePlayer } from '../player-context'
 import { formatDuration } from '../utils'
 import { CoverImage } from './cover-image'
+import { ShareSheet } from './share-sheet'
 
 // Tela cheia: capa grande, barra de progresso arrastável e os controles
 export function NowPlaying({ onClose }: { onClose: () => void }) {
@@ -31,6 +34,8 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
     toggleShuffle,
   } = usePlayer()
   const { tracksById, toggleLiked } = useLibrary()
+  // A faixa do card fica fixa, mesmo que a música avance com ele aberto
+  const [sharing, setSharing] = useState<CloudTrack | null>(null)
   // Enquanto arrasta, mostra a posição do dedo (o áudio só pula ao soltar)
   const [dragging, setDragging] = useState<number | null>(null)
 
@@ -59,7 +64,14 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
             ? `Tocando de ${source.name}`
             : 'Biblioteca'}
         </p>
-        <span className="size-11" />
+        <button
+          type="button"
+          onClick={() => setSharing(current)}
+          className="-mr-2 flex size-11 items-center justify-center text-pastel-700"
+          aria-label="Compartilhar"
+        >
+          <ShareNetwork size={22} />
+        </button>
       </div>
 
       <div className="flex flex-1 items-center justify-center py-6">
@@ -158,6 +170,10 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
           <Heart size={24} weight={liked ? 'fill' : 'regular'} />
         </button>
       </div>
+
+      {sharing ? (
+        <ShareSheet track={sharing} onClose={() => setSharing(null)} />
+      ) : null}
     </div>
   )
 }

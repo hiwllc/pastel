@@ -9,6 +9,20 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Pastel" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // QR aberto no iPhone: sem manifest, o "Adicionar à Tela de Início" guarda
+      // ESTE endereço (com o código) em vez do start_url, e o app instalado
+      // pareia sozinho ao abrir. Aqui e não no React porque o Safari pode ler o
+      // manifest assim que a página carrega
+      if (
+        location.pathname === '/pair' &&
+        new URLSearchParams(location.search).has('code') &&
+        (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+      ) {
+        document.querySelector('link[rel="manifest"]').remove()
+      }
+    </script>
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
