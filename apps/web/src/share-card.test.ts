@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardFileName, wrapText } from './share-card'
+import { cardFileName, clampClipStart, wrapText } from './share-card'
 
 // Cada caractere vale 1
 const measure = (value: string) => value.length
@@ -17,6 +17,12 @@ describe('card de compartilhamento', () => {
   it('corta palavra maior que a linha', () => {
     expect(wrapText('abcdefghij', 5, 1, measure)).toEqual(['abcd…'])
     expect(wrapText('abcdefghij kl', 5, 2, measure)).toEqual(['abcd…', 'kl'])
+  })
+
+  it('trecho do vídeo não passa do fim da faixa', () => {
+    expect(clampClipStart(62.7, 200)).toBe(62)
+    expect(clampClipStart(195, 200)).toBe(185)
+    expect(clampClipStart(3, 10)).toBe(0)
   })
 
   it('nome do arquivo sem acento nem símbolo', () => {

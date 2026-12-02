@@ -5,7 +5,8 @@ export const CARD_WIDTH = 1080
 export const CARD_HEIGHT = 1920
 
 const COVER_SIZE = 840
-const COVER_TOP = 380
+// Capa + textos no meio, longe das bordas que o Instagram cobre
+const COVER_TOP = 420
 const MARGIN = (CARD_WIDTH - COVER_SIZE) / 2
 const FONT = 'Poppins, ui-sans-serif, system-ui, sans-serif'
 
@@ -45,6 +46,13 @@ export function wrapText(
   }
   return line ? [...lines, line] : lines
 }
+
+// Duração do trecho no vídeo (um Story sem cortes)
+export const CLIP_SECONDS = 15
+
+// Começo do trecho: onde a música está, sem passar do fim dela
+export const clampClipStart = (seconds: number, trackSeconds: number) =>
+  Math.floor(Math.max(0, Math.min(seconds, trackSeconds - CLIP_SECONDS)))
 
 // "Above & Beyond – Sun & Moon" → "above-beyond-sun-moon.png"
 export function cardFileName(track: Pick<CloudTrack, 'title' | 'artist'>) {
@@ -175,12 +183,6 @@ export async function renderShareCard(
   for (const line of wrapText(track.artist, COVER_SIZE, 1, measure)) {
     context.fillText(line, MARGIN, y)
   }
-
-  // Longe das bordas: o Instagram cobre o topo e o rodapé do Story
-  context.fillStyle = 'rgba(255, 255, 255, 0.6)'
-  context.font = `600 36px ${FONT}`
-  context.textAlign = 'center'
-  context.fillText('♪ Pastel', CARD_WIDTH / 2, 1640)
 
   cover?.close()
   const blob = await new Promise<Blob | null>((resolve) =>
