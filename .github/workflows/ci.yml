@@ -6,7 +6,14 @@ name: CI
 on:
   push:
     branches: [main]
+  # PR do release-please só mexe nestes três arquivos. Aberto pelo bot, ele
+  # pediria aprovação manual pra rodar; um `if` no job não evita isso, só não
+  # disparar. Qualquer outro arquivo no PR faz o CI rodar normalmente
   pull_request:
+    paths-ignore:
+      - .release-please-manifest.json
+      - apps/desktop/CHANGELOG.md
+      - apps/desktop/package.json
   workflow_dispatch:
 
 permissions:
