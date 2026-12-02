@@ -16,9 +16,9 @@ import { type LocalDb, openLocalDb } from './db'
 import { useSession } from './session-context'
 import { readLibrary, syncLibrary } from './sync'
 
-// Volta pro app (outra aba, desbloqueou o celular): sincroniza de novo, mas
-// não mais que uma vez a cada 30 s
-const RESYNC_INTERVAL_MS = 30_000
+// Com o app na tela, busca novidades a cada 10 s (curtiu no desktop, aparece
+// aqui). Em segundo plano, nada: a música continua, o sync espera voltar
+const POLL_INTERVAL_MS = 10_000
 
 type LibraryContextValue = {
   db: LocalDb | null
@@ -60,40 +60,49 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setAllTracksById(new Map(library.tracks.map((track) => [track.id, track])))
   }, [])
 
-  const sync = useCallback(async () => {
-    if (!db || !api) {
-      return
-    }
-    // Uma por vez: o foco da janela e o botão podem pedir juntos
-    if (syncing.current) {
-      return syncing.current
-    }
-
-    syncing.current = (async () => {
-      setIsSyncing(true)
-      try {
-        await syncLibrary(api, db)
-        await refresh(db)
-        setLastSyncedAt(Date.now())
-        setSyncError(null)
-      } catch (error) {
-        // Token revogado (pelo desktop ou expirado): volta pro pareamento
-        if (error instanceof ApiRequestError && error.status === 401) {
-          signOut()
-          return
-        }
-        setSyncError(
-          error instanceof ApiRequestError && error.status === 0
-            ? 'Sem internet: mostrando a última cópia.'
-            : 'Não deu pra sincronizar agora.',
-        )
-      } finally {
-        setIsSyncing(false)
-        syncing.current = null
+  // `quiet`: a busca automática não mostra "sincronizando" a cada 10 s
+  const runSync = useCallback(
+    async (quiet: boolean) => {
+      if (!db || !api) {
+        return
       }
-    })()
-    return syncing.current
-  }, [db, api, refresh, signOut])
+      // Uma por vez: o foco da janela e o botão podem pedir juntos
+      if (syncing.current) {
+        return syncing.current
+      }
+
+      syncing.current = (async () => {
+        if (!quiet) setIsSyncing(true)
+        try {
+          const changes = await syncLibrary(api, db)
+          // Sem novidade, não redesenha a lista nem reconfere os downloads
+          if (!quiet || changes.tracks > 0 || changes.playlists > 0) {
+            await refresh(db)
+          }
+          setLastSyncedAt(Date.now())
+          setSyncError(null)
+        } catch (error) {
+          // Token revogado (pelo desktop ou expirado): volta pro pareamento
+          if (error instanceof ApiRequestError && error.status === 401) {
+            signOut()
+            return
+          }
+          setSyncError(
+            error instanceof ApiRequestError && error.status === 0
+              ? 'Sem internet: mostrando a última cópia.'
+              : 'Não deu pra sincronizar agora.',
+          )
+        } finally {
+          setIsSyncing(false)
+          syncing.current = null
+        }
+      })()
+      return syncing.current
+    },
+    [db, api, refresh, signOut],
+  )
+
+  const sync = useCallback(() => runSync(false), [runSync])
 
   // Abre o banco e mostra a cópia local na hora; o sync vem depois
   useEffect(() => {
@@ -116,19 +125,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [db, sync])
 
   useEffect(() => {
-    const handleVisibility = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        (lastSyncedAt === null ||
-          Date.now() - lastSyncedAt > RESYNC_INTERVAL_MS)
-      ) {
-        void sync()
+    const syncIfVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void runSync(true)
       }
     }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () =>
-      document.removeEventListener('visibilitychange', handleVisibility)
-  }, [sync, lastSyncedAt])
+    const interval = setInterval(syncIfVisible, POLL_INTERVAL_MS)
+    document.addEventListener('visibilitychange', syncIfVisible)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', syncIfVisible)
+    }
+  }, [runSync])
 
   // Grava no celular, atualiza a tela e tenta mandar já; sem internet, vai no
   // próximo sync

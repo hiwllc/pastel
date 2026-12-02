@@ -63,10 +63,10 @@ import { buildTrayMenuTemplate } from './tray-menu'
 
 app.setName('Pastelplay')
 
-// Curtidas e histórico vindos do celular: ao abrir, ao focar a janela (no
-// máximo a cada 30 s) e de tempos em tempos com o app aberto
-const ACTIVITY_FOCUS_INTERVAL_MS = 30_000
-const ACTIVITY_POLL_INTERVAL_MS = 5 * 60_000
+// Curtidas e histórico vindos do celular: com a janela na tela, a cada 10 s
+// (a pessoa curte no celular olhando pra cá); escondida na bandeja, a cada 5 min
+const ACTIVITY_VISIBLE_INTERVAL_MS = 10_000
+const ACTIVITY_HIDDEN_INTERVAL_MS = 5 * 60_000
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -396,12 +396,20 @@ app.whenReady().then(() => {
     void activitySync.sync()
   }
   syncActivity()
-  setInterval(syncActivity, ACTIVITY_POLL_INTERVAL_MS)
-  app.on('browser-window-focus', () => {
-    if (Date.now() - lastActivitySync > ACTIVITY_FOCUS_INTERVAL_MS) {
+  setInterval(() => {
+    const isOnScreen =
+      mainWindow !== null &&
+      !mainWindow.isDestroyed() &&
+      mainWindow.isVisible() &&
+      !mainWindow.isMinimized()
+    if (
+      isOnScreen ||
+      Date.now() - lastActivitySync >= ACTIVITY_HIDDEN_INTERVAL_MS
+    ) {
       syncActivity()
     }
-  })
+  }, ACTIVITY_VISIBLE_INTERVAL_MS)
+  app.on('browser-window-focus', syncActivity)
 
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(buildApplicationMenuTemplate()),
