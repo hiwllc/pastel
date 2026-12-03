@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Pastel: documento técnico</title>
+<style>
+@page{size:A4;margin:20mm 18mm 20mm}
+*{box-sizing:border-box}
+body{margin:0;font:10.2pt/1.52 "Helvetica Neue",Arial,sans-serif;color:#2b2233}
+h1,h2,h3{color:#3d2558;line-height:1.25;break-after:avoid}
+h1{font-size:27pt;margin:0 0 6pt;letter-spacing:-.02em}
+h2{font-size:17pt;margin:0 0 9pt;padding-bottom:5pt;border-bottom:1.5pt solid #d8ccea}
+h3{font-size:11.5pt;margin:15pt 0 4pt}
+section{margin-top:26pt}section>h2+p{break-before:avoid}section.new{break-before:page;margin-top:0}
+p{margin:0 0 7pt;orphans:3;widows:3}ul,ol{margin:0 0 8pt;padding-left:16pt}li{margin-bottom:3pt}
+code{font:8.8pt Menlo,monospace;background:#f3edf8;padding:.5pt 3pt;border-radius:3pt;color:#54347a}
+table{width:100%;border-collapse:collapse;margin:6pt 0 12pt;font-size:9pt;line-height:1.42}
+th{text-align:left;color:#6b4f8a;border-bottom:1.2pt solid #b090d0;padding:4pt 7pt 4pt 0}
+td{vertical-align:top;border-bottom:.6pt solid #e4d8f5;padding:5pt 7pt 5pt 0}tr{break-inside:avoid}thead{display:table-header-group}
+td.n,th.n{text-align:right;white-space:nowrap}
+.sub{font-size:12pt;color:#6b4f8a;margin-bottom:18pt}
+.meta{font-size:9pt;color:#6b4f8a;margin-bottom:16pt}
+.note{background:#f5eff8;border-left:3pt solid #8b5cb8;padding:8pt 11pt;margin:9pt 0 12pt;break-inside:avoid}.note p:last-child{margin:0}
+.toc{list-style:none;padding:0;margin:0}.toc li{padding:4pt 0;border-bottom:.6pt solid #e4d8f5;margin:0}.toc a{color:inherit;text-decoration:none;display:flex;gap:10pt}.toc b{color:#8b5cb8;width:14pt}.toc span{color:#6b4f8a;margin-left:auto;font-size:9pt}
+figure{margin:10pt 0 13pt;break-inside:avoid}figcaption{font-size:8.6pt;color:#6b4f8a;margin-top:4pt}
+svg{width:100%;display:block}svg text{font-family:"Helvetica Neue",Arial,sans-serif;fill:#2b2233;font-size:11px}svg .t{font-weight:700;fill:#3d2558;font-size:12.5px}svg .s{fill:#6b4f8a;font-size:10px}
+.b{fill:#f5eff8;stroke:#b090d0}.c{fill:#fff;stroke:#b090d0}.g{fill:none;stroke:#d8ccea;stroke-dasharray:4 3}.a{fill:none;stroke:#6b4f8a;stroke-width:1.3;marker-end:url(#m)}
+</style></head><body>
+<svg style="position:absolute;width:0;height:0"><defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#6b4f8a"/></marker></defs></svg>
+
+<h1>Pastel: documento técnico</h1>
+<p class="sub">Arquitetura, escolhas de tecnologia, deploy e problemas conhecidos</p>
+<p class="meta">3 de dezembro de 2026 · versão publicada do desktop: 0.1.0-beta.7</p>
+
+<div class="note"><p><b>Em resumo.</b> O Pastel é um player para arquivos de música que a pessoa já tem. O aplicativo de computador (Pastelplay) funciona sem internet. Quem quiser ouvir no celular envia músicas escolhidas para uma conta própria da Cloudflare, e um app web as toca de lá.</p>
+<p>A lentidão e o uso de memória no Mac vinham principalmente de duas decisões do próprio projeto, e não do Electron. Com elas corrigidas, o app abre em 1,6 s em vez de 11 s, e o processo principal usa cerca de 80 MB em vez de 300 MB depois de tocar oito faixas.</p>
+<p>Por isso, a recomendação é não reescrever o app em código nativo agora (seção 8).</p></div>
+
+<p>Duas mudanças descritas aqui ainda não estão na versão publicada: a releitura automática das pastas (PR nº 6, aberto) e as correções de desempenho da seção 6 (em um PR separado, que depende dele).</p>
+
+<h3>Ordem de leitura</h3>
+<ul class="toc">
+<li><a href="#s1"><b>1</b>Visão geral<span>as peças e como se ligam</span></a></li>
+<li><a href="#s2"><b>2</b>O caminho de uma música<span>do arquivo no disco ao celular</span></a></li>
+<li><a href="#s3"><b>3</b>Arquitetura de cada parte<span>desktop, API, celular e sincronização</span></a></li>
+<li><a href="#s4"><b>4</b>Escolhas de tecnologia<span>o que foi escolhido, por quê e o custo</span></a></li>
+<li><a href="#s5"><b>5</b>Deploy e releases<span>o que acontece depois de um push</span></a></li>
+<li><a href="#s6"><b>6</b>Desempenho: diagnóstico e correção<span>com medições</span></a></li>
+<li><a href="#s7"><b>7</b>Problemas<span>resolvidos e em aberto</span></a></li>
+<li><a href="#s8"><b>8</b>Vale um app nativo?<span>recomendação</span></a></li>
+</ul>
+
+<section class="new" id="s1"><h2>1. Visão geral</h2>
+<p>O código fica num único repositório (monorepo), com três aplicativos que se comunicam e um pacote que define o formato das mensagens entre eles.</p>
+<figure><svg viewBox="0 0 680 262">
+<rect class="g" x="236" y="8" width="212" height="246" rx="10"/><text class="s" x="342" y="24" text-anchor="middle">Conta Cloudflare da pessoa</text>
+<rect class="b" x="6" y="62" width="168" height="128" rx="9"/><text class="t" x="90" y="84" text-anchor="middle">Pastelplay (desktop)</text><text x="90" y="106" text-anchor="middle">Electron + React</text><text x="90" y="124" text-anchor="middle">SQLite local</text><text class="s" x="90" y="148" text-anchor="middle">lê os arquivos do disco,</text><text class="s" x="90" y="162" text-anchor="middle">comprime e envia</text>
+<rect class="c" x="252" y="36" width="180" height="56" rx="8"/><text class="t" x="342" y="58" text-anchor="middle">API</text><text class="s" x="342" y="76" text-anchor="middle">Workers + Hono</text>
+<rect class="c" x="252" y="112" width="180" height="50" rx="8"/><text class="t" x="342" y="132" text-anchor="middle">D1</text><text class="s" x="342" y="149" text-anchor="middle">banco: faixas, playlists, aparelhos</text>
+<rect class="c" x="252" y="190" width="180" height="50" rx="8"/><text class="t" x="342" y="210" text-anchor="middle">R2 (privado)</text><text class="s" x="342" y="227" text-anchor="middle">áudio e capas</text>
+<rect class="b" x="506" y="62" width="168" height="128" rx="9"/><text class="t" x="590" y="84" text-anchor="middle">App do celular</text><text x="590" y="106" text-anchor="middle">PWA em React</text><text x="590" y="124" text-anchor="middle">IndexedDB e cache</text><text class="s" x="590" y="148" text-anchor="middle">toca, baixa para offline,</text><text class="s" x="590" y="162" text-anchor="middle">curte</text>
+<path class="a" d="M174 80L250 66"/><text class="s" x="206" y="58" text-anchor="middle">dados</text>
+<path class="a" d="M506 80L434 66"/><text class="s" x="474" y="58" text-anchor="middle">dados</text>
+<path class="a" d="M342 92V110"/>
+<path class="a" d="M174 176L250 212"/><text class="s" x="200" y="212" text-anchor="middle">áudio</text>
+<path class="a" d="M432 212L504 178"/><text class="s" x="482" y="212" text-anchor="middle">áudio</text>
+</svg><figcaption>A API cuida dos dados e das permissões. O áudio vai direto entre os aplicativos e o R2, por endereços temporários assinados, sem passar por ela.</figcaption></figure>
+<table><thead><tr><th>Pasta</th><th>O que é</th></tr></thead><tbody>
+<tr><td><code>apps/desktop</code></td><td>Pastelplay, o player de computador. Funciona sozinho, sem conta e sem internet.</td></tr>
+<tr><td><code>apps/api</code></td><td>API na nuvem. Guarda metadados e assina os endereços de envio e reprodução.</td></tr>
+<tr><td><code>apps/web</code></td><td>App do celular, instalado pelo navegador.</td></tr>
+<tr><td><code>packages/shared</code></td><td>Contrato da API: tipos e limites usados pelos três.</td></tr>
+<tr><td><code>apps/radio</code></td><td>Rádio pessoal em Express. Projeto à parte, fora do workspace.</td></tr></tbody></table>
+<h3>Três princípios que explicam quase tudo</h3>
+<ul><li><b>O computador é a fonte.</b> Os arquivos originais nunca saem do lugar. A nuvem guarda só cópias comprimidas do que foi escolhido.</li>
+<li><b>A nuvem é da pessoa.</b> Cada um publica a própria API. Não existe um servidor central do Pastel.</li>
+<li><b>Ficar sem internet é normal.</b> Os dois apps gravam primeiro localmente e enviam depois.</li></ul></section>
+
+<section id="s2"><h2>2. O caminho de uma música</h2>
+<ol><li><b>Indexação.</b> A pessoa escolhe uma pasta. O desktop lê as tags de cada arquivo (MP3, WAV, FLAC, AIFF) e grava no SQLite local. Nas próximas aberturas, relê as pastas e processa só o que é novo ou mudou.</li>
+<li><b>Escolha.</b> Uma faixa é enviada pelo menu dela, ou uma playlist inteira é marcada para sincronizar.</li>
+<li><b>Identificação.</b> O desktop calcula o SHA-256 do arquivo original. Esse valor é o identificador da faixa na nuvem, então o mesmo arquivo nunca é duplicado.</li>
+<li><b>Compressão.</b> O ffmpeg gera um AAC de 192 kbps, uma faixa por vez.</li>
+<li><b>Envio.</b> A API devolve um endereço assinado, o desktop manda o arquivo direto para o R2 e pede a confirmação. A API confere o tamanho real antes de marcar a faixa como disponível.</li>
+<li><b>Pareamento.</b> O desktop mostra um QR Code com um código de uso único, válido por 10 minutos. O celular troca esse código por uma chave própria.</li>
+<li><b>Reprodução.</b> O celular sincroniza a lista e pede um endereço de reprodução, válido por 6 horas. O da próxima faixa é buscado antes, porque o iPhone com a tela bloqueada pode não esperar a rede entre uma música e outra.</li>
+<li><b>Volta.</b> Curtidas e reproduções feitas no celular retornam ao desktop em segundos.</li></ol>
+<div class="note"><p><b>Quando uma faixa sai da nuvem.</b> Ela pode estar lá por mais de um motivo: envio avulso e uma ou mais playlists. O desktop guarda cada motivo e só apaga a cópia quando não sobra nenhum.</p></div></section>
+
+<section id="s3"><h2>3. Arquitetura de cada parte</h2>
+<h3>Desktop</h3>
+<p>O Electron separa o app em processos. O <b>principal</b> (Node) tem acesso a disco, banco e rede. A <b>interface</b> (Chromium + React) não tem, e só fala com ele por uma lista fechada de funções exposta no <code>preload</code>. A chave da nuvem nunca chega à interface.</p>
+<table><thead><tr><th>Parte</th><th>Como funciona</th></tr></thead><tbody>
+<tr><td>Áudio</td><td>A interface pede <code>pastel-media://track/&lt;id&gt;</code> e o processo principal entrega só o trecho solicitado. AIFF, que o Chromium não toca, vira WAV durante a leitura.</td></tr>
+<tr><td>Capas</td><td>Mesmo mecanismo, com <code>pastel-cover://</code>. As listas usam miniaturas.</td></tr>
+<tr><td>Banco</td><td>SQLite com Drizzle. Só os arquivos de repositório contêm consultas. As migrações rodam ao abrir; as demoradas, em um processo separado.</td></tr>
+<tr><td>Fila de envio</td><td>Gravada no banco, continua depois de fechar o app. Mudanças de playlist passam na frente dos envios de áudio.</td></tr>
+<tr><td>Fechar a janela</td><td>O app continua na bandeja, com os controles de reprodução.</td></tr></tbody></table>
+<h3>API</h3>
+<ul><li>Uma chave por aparelho, guardada apenas como hash. Um aparelho pode ser desconectado sem afetar os outros.</li>
+<li>O primeiro acesso usa um segredo do servidor (<code>BOOTSTRAP_TOKEN</code>). Os demais entram por código de pareamento.</li>
+<li>O bucket do R2 é privado. Todo acesso é por endereço assinado com prazo.</li>
+<li>Todas as tabelas de dados começam por <code>user_id</code>. Hoje há um usuário por instalação, e o desenho já aceita vários.</li></ul>
+<h3>App do celular</h3>
+<ul><li>Abre com a cópia local (IndexedDB) na hora e sincroniza por cima.</li>
+<li>Playlists marcadas para ouvir offline têm áudio e capa guardados no aparelho. O app baixa o que falta e apaga o que saiu da playlist.</li>
+<li>Um service worker guarda o próprio app, que assim abre sem internet.</li></ul>
+<h3>Sincronização</h3>
+<table><thead><tr><th>Dado</th><th>Quem manda</th><th>Em caso de conflito</th></tr></thead><tbody>
+<tr><td>Faixas e playlists</td><td>Desktop</td><td>Não há: o celular só lê. A playlist é sempre enviada inteira.</td></tr>
+<tr><td>Curtidas</td><td>Os dois</td><td>Vale a mudança mais recente, inclusive descurtir.</td></tr>
+<tr><td>Última reprodução</td><td>Os dois</td><td>Vale a data maior.</td></tr>
+<tr><td>Remoções</td><td>Desktop</td><td>Ficam marcadas no servidor, para os outros aparelhos saberem.</td></tr></tbody></table>
+<p>Os dois lados guardam o que a API ainda não confirmou e tentam de novo. Reenviar a mesma mudança não causa efeito duplicado. Com o app na tela, a busca por novidades é a cada 10 segundos.</p></section>
+
+<section id="s4"><h2>4. Escolhas de tecnologia</h2>
+<table><thead><tr><th style="width:21%">Escolha</th><th style="width:40%">Por quê</th><th>O que custa</th></tr></thead><tbody>
+<tr><td><b>Electron</b></td><td>Um só código para macOS, Windows e Linux, com a mesma linguagem e interface do app do celular.</td><td>Leva um Chromium junto: 403 MB instalados no Mac e uma memória mínima maior que a de um app nativo.</td></tr>
+<tr><td><b>React, TypeScript e Tailwind</b></td><td>Mesma base no desktop e no celular.</td><td>Os componentes ainda são separados. Só o contrato da API é compartilhado.</td></tr>
+<tr><td><b>SQLite</b> (better-sqlite3) <b>e Drizzle</b></td><td>Banco em um arquivo, rápido e sem instalação. O Drizzle confere os tipos das consultas.</td><td>É síncrono: uma consulta lenta trava o processo principal (seção 6).</td></tr>
+<tr><td><b>ffmpeg embutido</b></td><td>A compressão funciona sem a pessoa instalar nada.</td><td>44 MB a mais no pacote.</td></tr>
+<tr><td><b>Cloudflare Workers, D1 e R2</b></td><td>Um fornecedor para API, banco e arquivos, sem servidor para manter. O uso pessoal foi pensado para caber no plano gratuito, e o R2 não cobra a saída de dados, que é o grosso do streaming.</td><td>Dependência da Cloudflare e de limites próprios, como 100 parâmetros por consulta no D1.</td></tr>
+<tr><td><b>Hono e SQL puro</b></td><td>Framework pequeno, feito para esse ambiente. Os testes rodam o mesmo SQL de produção.</td><td>Sem a conferência de tipos que o Drizzle dá no desktop.</td></tr>
+<tr><td><b>PWA no celular</b></td><td>Sem App Store, sem taxa anual e com atualização imediata.</td><td>O iOS limita o áudio em segundo plano, separa os dados do Safari e do app instalado e pode apagar arquivos baixados.</td></tr>
+<tr><td><b>AAC 192 kbps</b></td><td>Toca em todo celular e ocupa uma fração do AIFF original.</td><td>Tem perda. O original continua só no computador.</td></tr>
+<tr><td><b>Monorepo com pnpm</b></td><td>Mudar o contrato da API quebra a compilação de quem não acompanhou.</td><td>O deploy publica a API e o app do celular a cada push, mesmo sem mudança neles.</td></tr>
+<tr><td><b>Biome e Vitest</b></td><td>Formatação, lint e testes rápidos, com pouca configuração.</td><td>O better-sqlite3 é compilado para o Electron e não abre nos testes, que usam substitutos.</td></tr></tbody></table>
+<p><b>Decisão consciente de não fazer:</b> normalizar o volume entre faixas. Elas tocam no volume original de propósito.</p></section>
+
+<section id="s5"><h2>5. Deploy e releases</h2>
+<p>São dois fluxos independentes, ambos no GitHub Actions e ambos iniciados por um push na <code>main</code>.</p>
+<figure><svg viewBox="0 0 680 232">
+<rect class="b" x="4" y="88" width="86" height="50" rx="8"/><text class="t" x="47" y="110" text-anchor="middle">Push</text><text class="s" x="47" y="126" text-anchor="middle">na main</text>
+<text class="s" x="124" y="18">ci.yml: API e app do celular</text>
+<g><rect class="c" x="124" y="28" width="98" height="50" rx="8"/><text class="t" x="173" y="49" text-anchor="middle">Testes</text><text class="s" x="173" y="66" text-anchor="middle">tipos, lint, testes</text>
+<rect class="c" x="240" y="28" width="92" height="50" rx="8"/><text class="t" x="286" y="49" text-anchor="middle">Build</text><text class="s" x="286" y="66" text-anchor="middle">app do celular</text>
+<rect class="c" x="350" y="28" width="92" height="50" rx="8"/><text class="t" x="396" y="49" text-anchor="middle">Migrações</text><text class="s" x="396" y="66" text-anchor="middle">D1</text>
+<rect class="c" x="460" y="28" width="92" height="50" rx="8"/><text class="t" x="506" y="49" text-anchor="middle">API</text><text class="s" x="506" y="66" text-anchor="middle">Workers</text>
+<rect class="c" x="570" y="28" width="104" height="50" rx="8"/><text class="t" x="622" y="49" text-anchor="middle">App do celular</text><text class="s" x="622" y="66" text-anchor="middle">Pages</text></g>
+<path class="a" d="M90 100L122 62"/><path class="a" d="M222 53H238"/><path class="a" d="M332 53H348"/><path class="a" d="M442 53H458"/><path class="a" d="M552 53H568"/>
+<text class="s" x="124" y="140">release.yml: instaladores do desktop</text>
+<rect class="c" x="124" y="150" width="122" height="50" rx="8"/><text class="t" x="185" y="171" text-anchor="middle">PR de release</text><text class="s" x="185" y="188" text-anchor="middle">versão e CHANGELOG</text>
+<rect class="b" x="268" y="150" width="104" height="50" rx="8"/><text class="t" x="320" y="171" text-anchor="middle">Merge</text><text class="s" x="320" y="188" text-anchor="middle">manual</text>
+<rect class="c" x="394" y="150" width="136" height="50" rx="8"/><text class="t" x="462" y="171" text-anchor="middle">Tag e instaladores</text><text class="s" x="462" y="188" text-anchor="middle">Mac, Windows, Linux</text>
+<rect class="b" x="552" y="150" width="122" height="50" rx="8"/><text class="t" x="613" y="171" text-anchor="middle">Publicar rascunho</text><text class="s" x="613" y="188" text-anchor="middle">manual</text>
+<path class="a" d="M90 126L122 166"/><path class="a" d="M246 175H266"/><path class="a" d="M372 175H392"/><path class="a" d="M530 175H550"/>
+</svg><figcaption>Caixas preenchidas são ações de uma pessoa. As demais são automáticas.</figcaption></figure>
+<h3>API e app do celular: automático do começo ao fim</h3>
+<ul><li><b>Se um teste falhar, nada é publicado.</b> O build do app também vem antes, então um erro nele não deixa o ar pela metade.</li>
+<li><b>A ordem importa:</b> banco, API, app. Cada passo depende só do que já está no ar.</li>
+<li><b>Um deploy por vez,</b> sem cancelar no meio, porque pode haver uma migração rodando.</li>
+<li><b>Publica sempre,</b> sem filtrar por pasta. Um deploy que falhou é refeito pelo próximo push, ou pelo botão <i>Run workflow</i>.</li>
+<li><b>Pull requests só testam.</b> Nunca publicam.</li></ul>
+<div class="note"><p><b>Regra para migrações do banco na nuvem:</b> adicionar coluna pode; renomear ou apagar, não. Durante o deploy, a API antiga ainda atende com o banco já migrado, e computadores com versões antigas do app continuam usando a API por tempo indeterminado.</p></div>
+<p>São necessários dois segredos no GitHub: <code>CLOUDFLARE_API_TOKEN</code> e <code>CLOUDFLARE_ACCOUNT_ID</code>. Sem o token, o job avisa e termina sem erro, o que mantém os forks funcionando. Os segredos da API ficam no próprio Worker, fora do GitHub.</p>
+<h3>Desktop: automático, com duas confirmações</h3>
+<ol><li>As mensagens de commit definem a versão e o CHANGELOG: entram <code>feat:</code>, <code>fix:</code> e <code>perf:</code>.</li>
+<li>O release-please mantém aberto um PR com a próxima versão. O merge dele cria a tag e uma release em rascunho.</li>
+<li>Três máquinas geram os instaladores (DMG, EXE, AppImage e deb) e os anexam ao rascunho.</li>
+<li>Alguém confere e publica. Os instaladores não são assinados, então macOS e Windows mostram um aviso ao abrir.</li></ol>
+<table><thead><tr><th>Situação</th><th>O que fazer</th></tr></thead><tbody>
+<tr><td>Deploy falhou</td><td>Actions → CI → Run workflow.</td></tr>
+<tr><td>Faltou um instalador na release</td><td>Actions → Release → Run workflow, com a tag no campo de reconstruir.</td></tr>
+<tr><td>Sair do beta ou forçar uma versão</td><td>O mesmo botão, preenchendo a versão.</td></tr></tbody></table></section>
+
+<section id="s6"><h2>6. Desempenho: diagnóstico e correção</h2>
+<p>A queixa era que o app ficava lento no Mac e que o processo do Node consumia memória com o uso. As medições usaram um clone da biblioteca real: 1.689 faixas, das quais 1.647 em AIFF, e um banco de 1 GB.</p>
+<h3>Causa 1: cada AIFF passava inteiro pela memória</h3>
+<p>O app lia o arquivo todo (54 MB em média), convertia para WAV em JavaScript e guardava as três últimas faixas. Agora ele lê o cabeçalho e converte só o trecho que o player pede. Em sete arquivos da biblioteca, o áudio resultante foi idêntico, byte a byte, ao do ffmpeg.</p>
+<h3>Causa 2: as capas moravam na tabela de faixas</h3>
+<p>O SQLite lê cada linha em ordem. Para chegar ao gênero, que vinha depois da capa, ele passava por centenas de KB de imagem em cada faixa. Agora as capas têm uma tabela própria, e as listas usam miniaturas de 128 pixels (cerca de 5 KB) em vez do original (cerca de 300 KB).</p>
+<h3>Resultado</h3>
+<table><thead><tr><th>Medida</th><th class="n">Antes</th><th class="n">Depois</th></tr></thead><tbody>
+<tr><td>Abrir o app até a tela pronta</td><td class="n">11,1 a 11,7 s</td><td class="n">1,6 a 1,7 s</td></tr>
+<tr><td>Do clique até a faixa tocar (valor típico)</td><td class="n">cerca de 350 ms</td><td class="n">cerca de 45 ms</td></tr>
+<tr><td>Memória do processo principal depois de 8 faixas AIFF</td><td class="n">300 MB</td><td class="n">78 MB</td></tr>
+<tr><td>Memória do app inteiro depois de 8 faixas AIFF</td><td class="n">514 a 522 MB</td><td class="n">301 a 317 MB</td></tr>
+<tr><td>Tamanho do banco</td><td class="n">1.021 MB</td><td class="n">cerca de 530 MB</td></tr></tbody></table>
+<p>Foram duas execuções antes e três depois, no mesmo Mac, com a interface de produção. O tempo de abertura exclui a primeira, que faz a migração. A memória da interface praticamente não mudou (73 a 88 MB), e o restante é do Chromium. Não foi medido o uso contínuo por horas, então outro vazamento lento não está descartado.</p>
+<h3>A migração do banco</h3>
+<p>Na primeira abertura depois de atualizar, o app mostra "Organizando a biblioteca…" por cerca de um minuto, neste banco de 1 GB. Antes, faz uma cópia de segurança, apagada depois de 14 dias. No teste, as 1.689 capas, as playlists e as curtidas ficaram idênticas.</p>
+<p>Testar com o banco real e com o app empacotado revelou dois defeitos da própria correção, que os testes automatizados não pegariam:</p>
+<ul><li><b>Janela em branco.</b> A migração travava o processo principal, e o Chromium reiniciava o serviço de rede. Ela passou para um processo separado.</li>
+<li><b>Banco corrompido</b> (só no clone de teste). Copiar o arquivo com o banco aberto no mesmo processo solta as travas do SQLite. A cópia agora é feita com ele fechado, e três migrações seguidas no app empacotado terminaram íntegras, duas delas com outro programa lendo o banco.</li></ul></section>
+
+<section id="s7"><h2>7. Problemas</h2>
+<h3>Resolvidos, e o que ensinaram</h3>
+<table><thead><tr><th style="width:44%">Problema</th><th>Solução e lição</th></tr></thead><tbody>
+<tr><td>A lista de aparelhos quebrava: a API devolvia um objeto e o desktop esperava uma lista.</td><td>Toda resposta da API tem um tipo em <code>@pastel/shared</code>, usado nos dois lados.</td></tr>
+<tr><td>O iPhone gastava o código de pareamento no Safari, e o app instalado, que tem dados separados, continuava desconectado.</td><td>O código vai no endereço inicial do app instalado, que se conecta sozinho. Confirmado em um iPhone.</td></tr>
+<tr><td>Curtidas demoravam até 5 minutos para aparecer no outro aparelho.</td><td>Busca a cada 10 segundos com o app na tela.</td></tr>
+<tr><td>Uma release saiu sem os instaladores de Mac e Windows, e o job não acusou erro.</td><td>Os arquivos são anexados por um comando próprio, que funciona com a release em rascunho ou publicada.</td></tr>
+<tr><td>O app empacotado fechava ao abrir, embora funcionasse em desenvolvimento.</td><td>O que o processo principal usa precisa estar em <code>dependencies</code>. Mudanças desse tipo pedem teste do app empacotado.</td></tr>
+<tr><td>O app do celular abria em branco sem internet logo depois de instalado.</td><td>O service worker guarda todos os arquivos já na instalação.</td></tr></tbody></table>
+<h3>Em aberto</h3>
+<table><thead><tr><th style="width:34%">Problema</th><th>Efeito</th><th style="width:33%">Próximo passo</th></tr></thead><tbody>
+<tr><td><b>Instaladores sem assinatura</b></td><td>O macOS diz que o app está danificado, o que afasta quem não conhece o projeto.</td><td>Certificado da Apple (US$ 99 por ano) e um para Windows.</td></tr>
+<tr><td><b>Repositório sem licença</b></td><td>A página diz "código aberto", mas ninguém tem permissão formal de uso.</td><td>Escolher uma licença, como a MIT.</td></tr>
+<tr><td><b>Sem limite de tentativas no pareamento</b></td><td>Risco baixo: o código tem cerca de 40 bits e dura 10 minutos.</td><td>Limitar por IP antes de abrir a vários usuários.</td></tr>
+<tr><td><b>Nuvem difícil de montar</b></td><td>Exige terminal e uma conta da Cloudflare.</td><td>Um assistente de instalação, se o público crescer.</td></tr>
+<tr><td><b>Faixas removidas podem voltar uma vez</b></td><td>Remoções antigas não eram registradas, e a primeira releitura das pastas as traz de novo. Na biblioteca testada, entraram 130 faixas; não dá para saber quantas são novas.</td><td>Conferir depois de atualizar. Remover de novo é definitivo.</td></tr>
+<tr><td><b>Arquivos apagados continuam na lista</b></td><td>É proposital, porque o disco pode estar desconectado, mas a faixa não toca.</td><td>Marcar como indisponível na interface.</td></tr>
+<tr><td><b>Um teste do app do celular falha no Node 24</b></td><td>Passa no CI, que usa o Node 22. A causa não foi investigada.</td><td>Corrigir antes de atualizar o Node do CI.</td></tr>
+<tr><td><b>Dependência sem uso</b></td><td><code>essentia.js</code> (9,8 MB) entra no pacote, mas nenhum código a usa.</td><td>Remover. Era para a detecção de BPM, hoje fora dos planos.</td></tr>
+<tr><td><b>Correções testadas só no Mac</b></td><td>A migração e a conversão de AIFF não rodaram no Windows nem no Linux.</td><td>Testar os instaladores antes de publicar a release.</td></tr></tbody></table></section>
+
+<section id="s8"><h2>8. Vale um app nativo?</h2>
+<p><b>Agora, não.</b> O que incomodava tinha causa no projeto e foi corrigido. Uma versão nativa com o mesmo banco e a mesma conversão de áudio teria herdado os dois problemas.</p>
+<table><thead><tr><th>Caminho</th><th>Ganho</th><th>Custo</th></tr></thead><tbody>
+<tr><td><b>Manter o Electron</b></td><td>As correções já estão prontas.</td><td>Continua o peso do Chromium: perto de 190 MB com o app parado e 403 MB instalados.</td></tr>
+<tr><td><b>Tauri</b></td><td>App bem menor, aproveitando boa parte da interface.</td><td>Reescrever o processo principal em Rust. O áudio passa a depender do navegador de cada sistema.</td></tr>
+<tr><td><b>Swift, só para Mac</b></td><td>A menor memória e a melhor integração com o sistema. AIFF toca sem conversão.</td><td>Reescrever tudo e perder Windows e Linux, ou manter dois apps.</td></tr></tbody></table>
+<p>No celular, o nativo faria mais sentido pelos recursos do que pela velocidade: áudio em segundo plano mais confiável, downloads que o sistema não apaga e CarPlay.</p>
+<h3>Como decidir</h3>
+<ol><li>Publicar as correções e usar o app normalmente por uma ou duas semanas.</li>
+<li>Anotar a memória no Monitor de Atividade no começo e no fim de um dia de uso.</li>
+<li>Se ela continuar crescendo, investigar esse vazamento primeiro. Se ficar estável e ainda assim incomodar, fazer um protótipo em Swift só com biblioteca e player, e comparar.</li></ol>
+<p>A API não depende do desktop atual, então um app nativo futuro poderia usá-la como está.</p></section>
+</body></html>
