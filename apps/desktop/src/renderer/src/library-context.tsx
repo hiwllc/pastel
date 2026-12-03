@@ -72,6 +72,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [scanFailedPaths, setScanFailedPaths] = useState<Array<string>>([])
   const lastRefreshRef = useRef(0)
+  const loadedCountRef = useRef(0)
+  loadedCountRef.current = tracks.length
   const likedListenersRef = useRef(new Set<LikedChangeListener>())
 
   const subscribeLikedChange = useCallback((listener: LikedChangeListener) => {
@@ -137,6 +139,40 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadFirstPage()
   }, [loadFirstPage])
+
+  // Rescan automático: atualiza a lista sem voltar pra primeira página. Pede as
+  // carregadas + as novas, pra nenhuma que já estava na lista (e na fila do
+  // player) sair dela. Falha em silêncio: a pessoa não pediu esse scan
+  useEffect(() => {
+    let isStale = false
+
+    const unsubscribe = window.api.library.onRescanned(async (indexed) => {
+      void refreshHasAnyTracks()
+      void loadGenres()
+
+      try {
+        const result = await window.api.library.list({
+          limit: Math.max(PAGE_SIZE, loadedCountRef.current + indexed),
+          offset: 0,
+          search: debouncedSearch || undefined,
+          genre: genre ?? undefined,
+        })
+
+        // Busca ou gênero mudou no meio: a lista nova já veio atualizada
+        if (!isStale) {
+          setTracks(result.tracks)
+          setTotal(result.total)
+        }
+      } catch {
+        // best-effort
+      }
+    })
+
+    return () => {
+      isStale = true
+      unsubscribe()
+    }
+  }, [debouncedSearch, genre, refreshHasAnyTracks, loadGenres])
 
   const loadMore = useCallback(async () => {
     try {

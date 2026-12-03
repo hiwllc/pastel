@@ -7,7 +7,9 @@ import type {
   LibraryTrack,
 } from '../shared/library'
 import type { CloudSyncService } from './cloud/sync-service'
+import type { LibraryFolderRepository } from './library-folder-repository'
 import type { LibraryRepository } from './library-repository'
+import type { LibraryRescan } from './library-rescan'
 import type { PlaylistRepository } from './playlist-repository'
 import { pickRecommendation } from './recommendation'
 
@@ -35,6 +37,12 @@ type IpcHandlerDependencies = {
   // Curtiu ou tocou: hora de mandar pra nuvem
   onActivity?: () => void
   cloudHooks?: CloudHooks
+  // Pastas que o rescan automático relê. Opcionais pelo mesmo motivo
+  libraryFolders?: Pick<
+    LibraryFolderRepository,
+    'add' | 'excludePath' | 'deleteAll'
+  >
+  libraryRescan?: Pick<LibraryRescan, 'cancel'>
   repository: LibraryRepository
   playlistRepository: PlaylistRepository
   chooseLibraryDirectory: () => Promise<string | null>
@@ -56,6 +64,8 @@ export function createIpcHandlers({
   getUserName,
   scanLibrary,
   cloudHooks,
+  libraryFolders,
+  libraryRescan,
   onActivity,
   random = Math.random,
   now = Date.now,
@@ -73,10 +83,13 @@ export function createIpcHandlers({
         return { confirmed: false, deleted: 0 }
       }
 
+      // Um rescan em andamento gravaria faixas de novo depois do reset
+      libraryRescan?.cancel()
       // Antes de apagar: a nuvem precisa ler os hashes e as playlists
       cloudHooks?.resetLibrary({ removeFromCloud })
       const deleted = repository.deleteAll()
       playlistRepository.deleteAll()
+      libraryFolders?.deleteAll()
 
       return {
         confirmed: true,
@@ -99,12 +112,20 @@ export function createIpcHandlers({
         }
       }
 
+      // Antes do scan: se o app fechar no meio, o próximo rescan termina
+      libraryFolders?.add(directory)
+
       return scanLibrary(directory, onProgress)
     },
     deleteTrack: (id: number): { deleted: boolean } => {
       // Antes de apagar: o cascade leva junto o que a limpeza da nuvem lê
       const snapshot = cloudHooks?.snapshotTrack(id)
+      const path = repository.findById(id)?.path
       const deleted = repository.deleteById(id) > 0
+
+      if (deleted && path) {
+        libraryFolders?.excludePath(path)
+      }
 
       if (deleted && snapshot) {
         cloudHooks?.onTrackDeleted(snapshot)

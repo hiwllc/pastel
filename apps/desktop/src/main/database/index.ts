@@ -3,6 +3,7 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { app } from 'electron'
 import { genreFromPath } from '../genre'
+import { inferLibraryFolders } from '../library-folders'
 import * as schema from './schema'
 
 let sqlite: Database.Database | null = null
@@ -160,12 +161,53 @@ export function initializeDatabase() {
     )
   `)
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS library_excluded_paths (
+      path TEXT PRIMARY KEY NOT NULL,
+      created_at INTEGER NOT NULL
+    )
+  `)
+  createLibraryFolders(sqlite)
+
   backfillGenreFromFolder(sqlite)
 
   return drizzle(sqlite, { schema })
 }
 
 export type AppDatabase = ReturnType<typeof initializeDatabase>
+
+// Só preenche a partir das faixas ao criar a tabela: depois disso, lista vazia
+// quer dizer que a pessoa resetou o app
+function createLibraryFolders(database: Database.Database) {
+  const exists = database
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get('library_folders')
+
+  if (exists) {
+    return
+  }
+
+  const create = database.transaction(() => {
+    database.exec(`
+      CREATE TABLE library_folders (
+        path TEXT PRIMARY KEY NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    `)
+    const rows = database.prepare('SELECT path FROM tracks').all() as Array<{
+      path: string
+    }>
+    const insert = database.prepare(
+      'INSERT INTO library_folders (path, created_at) VALUES (?, ?)',
+    )
+
+    for (const folder of inferLibraryFolders(rows.map((row) => row.path))) {
+      insert.run(folder, Date.now())
+    }
+  })
+
+  create()
+}
 
 // Faixas indexadas antes da reserva por pasta (ou sem tag de gênero) ficam com
 // o nome da pasta como gênero. Idempotente: só toca linhas com gênero vazio,

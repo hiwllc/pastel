@@ -52,10 +52,12 @@ import { createTranscoder, resolveFfmpegPath } from './cloud/transcoder'
 import { createCoverProtocolHandler } from './cover-protocol'
 import { initializeDatabase } from './database'
 import { createIpcHandlers } from './ipc-handlers'
+import { createLibraryFolderRepository } from './library-folder-repository'
 import {
   createLibraryRepository,
   type LibraryRepository,
 } from './library-repository'
+import { createLibraryRescan, type LibraryRescan } from './library-rescan'
 import { createLibraryScanner } from './library-scanner'
 import { createMediaProtocolHandler } from './media-protocol'
 import { createPlaylistRepository } from './playlist-repository'
@@ -72,6 +74,7 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
 let libraryRepository: LibraryRepository | null = null
+let libraryRescan: LibraryRescan | null = null
 let trayPlayerState: TrayPlayerState = {
   currentTrackTitle: null,
   currentTrackId: null,
@@ -122,6 +125,12 @@ function createWindow(): void {
     window.show()
   })
 
+  // Na abertura e ao voltar da bandeja/dock: fechar a janela só a esconde,
+  // então pra quem usa isso também é "abrir o app"
+  window.on('show', () => {
+    void libraryRescan?.run()
+  })
+
   window.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault()
@@ -152,6 +161,18 @@ app.whenReady().then(() => {
   libraryRepository = repository
   const playlistRepository = createPlaylistRepository(database)
   const scanLibrary = createLibraryScanner({ repository })
+  const libraryFolders = createLibraryFolderRepository(database)
+  const rescan = createLibraryRescan({
+    folders: libraryFolders,
+    repository,
+    scanLibrary,
+    onIndexed: (indexed) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.libraryRescanned, indexed)
+      }
+    },
+  })
+  libraryRescan = rescan
 
   // ---------- nuvem (envio seletivo pra apps/api) ----------
   const cloudConfigPath = join(app.getPath('userData'), 'cloud.json')
@@ -231,6 +252,8 @@ app.whenReady().then(() => {
     playlistRepository,
     scanLibrary,
     cloudHooks: cloudService,
+    libraryFolders,
+    libraryRescan: rescan,
     onActivity: () => void activitySync.sync(),
     confirmLibraryReset: async () => {
       // A caixinha só faz sentido conectado; desmarcada por padrão, porque o

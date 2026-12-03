@@ -17,6 +17,7 @@ function createRepository(
     recordPlay: vi.fn(),
     listRecentlyPlayed: vi.fn(() => []),
     listGenres: vi.fn(() => []),
+    listFileStates: vi.fn(() => []),
     listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }

@@ -37,6 +37,19 @@ export const tracks = sqliteTable('tracks', {
   cloudError: text('cloud_error'),
 })
 
+// Pastas escolhidas em "Adicionar pasta", relidas ao abrir o app
+export const libraryFolders = sqliteTable('library_folders', {
+  path: text('path').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+})
+
+// Arquivos tirados da biblioteca que continuam no disco: sem isso o rescan
+// automático traria a faixa de volta
+export const libraryExcludedPaths = sqliteTable('library_excluded_paths', {
+  path: text('path').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+})
+
 // Motivos de uma faixa estar na nuvem ('track' = enviada avulsa,
 // 'playlist:<id>' = playlist sincronizada). Ela só sai do R2 quando o último
 // motivo sai.

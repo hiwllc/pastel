@@ -25,6 +25,15 @@ const api: AppApi = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.libraryScanProgress, listener)
     },
+    onRescanned: (callback) => {
+      const listener = (_event: IpcRendererEvent, indexed: number) =>
+        callback(indexed)
+
+      ipcRenderer.on(IPC_CHANNELS.libraryRescanned, listener)
+
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.libraryRescanned, listener)
+    },
     deleteTrack: (id) =>
       ipcRenderer.invoke(IPC_CHANNELS.libraryDeleteTrack, id),
     toggleLiked: (id) =>

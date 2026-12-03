@@ -51,6 +51,10 @@ export type LibraryRepository = {
   recordPlay: (id: number) => void
   listRecentlyPlayed: (limit: number) => Array<LibraryTrack>
   listGenres: () => Array<LibraryGenre>
+  // Pro rescan saber quais arquivos mudaram desde a última leitura
+  listFileStates: () => Array<
+    Pick<LibraryTrack, 'path' | 'fileSize' | 'modifiedAt'>
+  >
   listRecommendationCandidates: () => Array<RecommendationCandidate>
 }
 
@@ -196,6 +200,15 @@ export function createLibraryRepository(
           .where(isNotNull(tracks.genre))
           .all(),
       ),
+    listFileStates: () =>
+      database
+        .select({
+          path: tracks.path,
+          fileSize: tracks.fileSize,
+          modifiedAt: tracks.modifiedAt,
+        })
+        .from(tracks)
+        .all(),
     listRecommendationCandidates: () =>
       database
         .select({

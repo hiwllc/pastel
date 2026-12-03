@@ -71,6 +71,12 @@ Estrutura padrão de três processos do `electron-vite`, conectados via `src/sha
 
 **Scan de biblioteca** (`src/main/library-scanner.ts`): percorre um diretório recursivamente (`findAudioFiles`), filtra por `SUPPORTED_EXTENSIONS`, lê tags com `music-metadata` e faz upsert no repositório usando o `path` do arquivo como chave (re-scan não duplica), em lotes de ~20 arquivos (`DEFAULT_BATCH_SIZE`) com progresso por arquivo via `onProgress` opcional. Scan e qualquer I/O de disco precisam ficar no processo main — nunca chamar `fs`/`music-metadata` no renderer.
 
+**Rescan automático** (`src/main/library-rescan.ts`): no evento `show` da janela (abertura do app e volta da bandeja/dock, já que fechar só esconde), relê as pastas de `library_folders`, gravadas a cada "Adicionar pasta". Lê tags só de arquivo novo ou com tamanho/data diferentes (`shouldSkip`), roda em silêncio e avisa o renderer por `library:rescanned` só se indexou algo. Regras:
+- **Nunca remove faixas**: arquivo sumido pode ser HD desconectado, e apagar levaria curtidas, playlists e a cópia na nuvem.
+- **"Remover da biblioteca" grava o caminho em `library_excluded_paths`**, senão a faixa voltaria na próxima abertura (o arquivo continua no disco). Adicionar a pasta de novo à mão limpa as exclusões de dentro dela.
+- **Instalações antigas** não tinham as pastas salvas: ao criar a tabela, `inferLibraryFolders` usa as pastas que contêm faixas, sem subir pro pai comum (poderia ser a home inteira). Uma subpasta nova ao lado delas só é vista depois de adicionar a pasta-mãe de novo.
+- O reset cancela o rescan em andamento e limpa as duas tabelas.
+
 **Repositórios** (`src/main/library-repository.ts`, `src/main/playlist-repository.ts`): únicos módulos que falam a sintaxe de query do Drizzle. Ambos reusam `src/main/cover-url.ts` (`buildCoverUrl(coverData, coverMimeType)`) pra converter o blob salvo em uma `data:` URL pro renderer, já que buffer bruto não deveria atravessar o IPC como está — não duplicar essa conversão inline de novo. `playlist-repository.ts`'s `addTrack` calcula a próxima posição via `MAX(position) + 1`, não `COUNT(*)` — depois da primeira remoção, `COUNT` colide com uma posição já existente por causa do buraco deixado na sequência.
 
 **Roteamento**: rotas declaradas em `src/renderer/src/routes.tsx` usando o `Router` do `electron-router-dom`, configurado em `src/shared/electron-router.ts` (id de janela único `'main'`, porta 5173 do dev server, igual ao Vite).

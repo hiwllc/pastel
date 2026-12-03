@@ -31,6 +31,21 @@ type ScannerDependencies = {
   batchSize?: number
 }
 
+type LibraryScanOptions = {
+  // Pula o arquivo antes de ler as tags (a parte cara)
+  shouldSkip?: (
+    path: string,
+    file: { fileSize: number; modifiedAt: number },
+  ) => boolean
+  signal?: AbortSignal
+}
+
+export type LibraryScanner = (
+  directory: string,
+  onProgress?: (progress: LibraryScanProgress) => void,
+  options?: LibraryScanOptions,
+) => Promise<LibraryScanResult>
+
 export function isSupportedAudioFile(path: string): boolean {
   return SUPPORTED_EXTENSIONS.has(extname(path).toLowerCase())
 }
@@ -73,18 +88,15 @@ function chunk<T>(items: Array<T>, size: number): Array<Array<T>> {
 }
 
 type FileReadResult =
-  | { ok: true; track: TrackUpsert }
+  | { ok: true; track: TrackUpsert | null }
   | { ok: false; path: string }
 
 export function createLibraryScanner({
   repository,
   readMetadata = parseFile,
   batchSize = DEFAULT_BATCH_SIZE,
-}: ScannerDependencies) {
-  return async (
-    directory: string,
-    onProgress?: (progress: LibraryScanProgress) => void,
-  ): Promise<LibraryScanResult> => {
+}: ScannerDependencies): LibraryScanner {
+  return async (directory, onProgress, { shouldSkip, signal } = {}) => {
     const files = await findAudioFiles(directory)
     let indexed = 0
     let failed = 0
@@ -92,13 +104,22 @@ export function createLibraryScanner({
     const failedPaths: Array<string> = []
 
     for (const batch of chunk(files, batchSize)) {
+      if (signal?.aborted) {
+        break
+      }
+
       const results = await Promise.all(
         batch.map(async (path): Promise<FileReadResult> => {
           try {
-            const [metadata, file] = await Promise.all([
-              readMetadata(path),
-              stat(path),
-            ])
+            const file = await stat(path)
+            const fileSize = file.size
+            const modifiedAt = Math.round(file.mtimeMs)
+
+            if (shouldSkip?.(path, { fileSize, modifiedAt })) {
+              return { ok: true, track: null }
+            }
+
+            const metadata = await readMetadata(path)
             const extension = extname(path).slice(1).toUpperCase()
             const cover = metadata.common.picture?.[0]
             const track: TrackUpsert = {
@@ -114,8 +135,8 @@ export function createLibraryScanner({
                 ? Math.round(metadata.format.duration * 1000)
                 : null,
               format: metadata.format.container?.toUpperCase() || extension,
-              fileSize: file.size,
-              modifiedAt: Math.round(file.mtimeMs),
+              fileSize,
+              modifiedAt,
             }
 
             return { ok: true, track }
@@ -133,10 +154,17 @@ export function createLibraryScanner({
         }),
       )
 
+      // Cancelado durante a leitura (reset): não grava o lote
+      if (signal?.aborted) {
+        break
+      }
+
       for (const result of results) {
         if (result.ok) {
-          repository.upsert(result.track)
-          indexed += 1
+          if (result.track) {
+            repository.upsert(result.track)
+            indexed += 1
+          }
         } else {
           failed += 1
           failedPaths.push(result.path)
@@ -150,7 +178,7 @@ export function createLibraryScanner({
       indexed,
       failed,
       failedPaths,
-      cancelled: false,
+      cancelled: signal?.aborted ?? false,
     }
   }
 }
