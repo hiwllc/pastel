@@ -50,13 +50,12 @@ import { hashFile } from './cloud/hash'
 import { createCloudSyncService } from './cloud/sync-service'
 import { createTranscoder, resolveFfmpegPath } from './cloud/transcoder'
 import { createCoverProtocolHandler } from './cover-protocol'
+import { type Cover, createCoverThumbnails } from './cover-thumbnail'
 import { initializeDatabase } from './database'
+import { prepareDatabase } from './database/prepare'
 import { createIpcHandlers } from './ipc-handlers'
 import { createLibraryFolderRepository } from './library-folder-repository'
-import {
-  createLibraryRepository,
-  type LibraryRepository,
-} from './library-repository'
+import { createLibraryRepository } from './library-repository'
 import { createLibraryRescan, type LibraryRescan } from './library-rescan'
 import { createLibraryScanner } from './library-scanner'
 import { createMediaProtocolHandler } from './media-protocol'
@@ -73,7 +72,7 @@ const ACTIVITY_HIDDEN_INTERVAL_MS = 5 * 60_000
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
-let libraryRepository: LibraryRepository | null = null
+let getCoverThumbnail: ((id: number) => Cover | null) | null = null
 let libraryRescan: LibraryRescan | null = null
 let trayPlayerState: TrayPlayerState = {
   currentTrackTitle: null,
@@ -102,6 +101,45 @@ protocol.registerSchemesAsPrivileged([
     },
   },
 ])
+
+// 44 px na tela, com folga pra telas de densidade 2x
+const THUMBNAIL_SIZE = 128
+
+function resizeCover(cover: Buffer): Buffer | null {
+  const image = nativeImage.createFromBuffer(cover)
+
+  if (image.isEmpty()) {
+    return null
+  }
+
+  // Reduz pelo lado menor: a interface corta o resto (object-cover)
+  const { width, height } = image.getSize()
+  const resized =
+    Math.min(width, height) <= THUMBNAIL_SIZE
+      ? image
+      : image.resize(
+          width < height
+            ? { width: THUMBNAIL_SIZE }
+            : { height: THUMBNAIL_SIZE },
+        )
+
+  return resized.toJPEG(82)
+}
+
+// Uma migração que falha (disco cheio) deixaria o app aberto sem janela
+async function openDatabase() {
+  try {
+    const closeNotice = await prepareDatabase()
+    return { database: initializeDatabase(), closeNotice }
+  } catch (error) {
+    dialog.showErrorBox(
+      'Não foi possível abrir a biblioteca',
+      `Veja se há espaço livre no disco e abra o Pastelplay de novo.\n\n${String(error)}`,
+    )
+    app.exit(1)
+    return null
+  }
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -153,12 +191,23 @@ function createWindow(): void {
   })
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.pastelplay')
 
-  const database = initializeDatabase()
+  const opened = await openDatabase()
+
+  if (!opened) {
+    return
+  }
+
+  const { database, closeNotice } = opened
+
   const repository = createLibraryRepository(database)
-  libraryRepository = repository
+  const getThumbnail = createCoverThumbnails({
+    repository,
+    resize: resizeCover,
+  })
+  getCoverThumbnail = getThumbnail
   const playlistRepository = createPlaylistRepository(database)
   const scanLibrary = createLibraryScanner({ repository })
   const libraryFolders = createLibraryFolderRepository(database)
@@ -245,7 +294,7 @@ app.whenReady().then(() => {
   )
   protocol.handle(
     COVER_PROTOCOL_SCHEME,
-    createCoverProtocolHandler({ repository }),
+    createCoverProtocolHandler({ repository, getThumbnail }),
   )
   const ipcHandlers = createIpcHandlers({
     repository,
@@ -409,6 +458,7 @@ app.whenReady().then(() => {
   )
 
   createWindow()
+  closeNotice()
   createTray()
   // Retoma envios que ficaram pela metade quando o app fechou
   void cloudService.resume()
@@ -543,17 +593,17 @@ function createTray(): void {
 }
 
 function getTrayTrackIcon() {
-  if (!libraryRepository || trayPlayerState.currentTrackId === null) {
+  if (trayPlayerState.currentTrackId === null) {
     return undefined
   }
 
-  const cover = libraryRepository.findCoverById(trayPlayerState.currentTrackId)
+  const cover = getCoverThumbnail?.(trayPlayerState.currentTrackId)
 
-  if (!cover?.coverData || !cover.coverMimeType) {
+  if (!cover) {
     return undefined
   }
 
-  const image = nativeImage.createFromBuffer(cover.coverData)
+  const image = nativeImage.createFromBuffer(cover.data)
 
   return image.isEmpty() ? undefined : image.resize({ width: 16, height: 16 })
 }

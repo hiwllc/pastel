@@ -4,16 +4,21 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { app } from 'electron'
 import { genreFromPath } from '../genre'
 import { inferLibraryFolders } from '../library-folders'
+import { createTrackCoversTable } from './cover-migration'
 import * as schema from './schema'
 
 let sqlite: Database.Database | null = null
+
+export function databasePath(): string {
+  return join(app.getPath('userData'), 'pastelplay.sqlite')
+}
 
 export function initializeDatabase() {
   if (sqlite) {
     return drizzle(sqlite, { schema })
   }
 
-  sqlite = new Database(join(app.getPath('userData'), 'pastelplay.sqlite'))
+  sqlite = new Database(databasePath())
   sqlite.pragma('journal_mode = WAL')
   sqlite.pragma('foreign_keys = ON')
   sqlite.exec(`
@@ -23,7 +28,6 @@ export function initializeDatabase() {
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
       album TEXT,
-      cover_data BLOB,
       cover_mime_type TEXT,
       duration INTEGER,
       format TEXT NOT NULL,
@@ -62,9 +66,6 @@ export function initializeDatabase() {
     'CREATE INDEX IF NOT EXISTS playlist_tracks_track_id ON playlist_tracks(track_id)',
   )
 
-  const hasCoverData = sqlite
-    .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
-    .get('cover_data')
   const hasCoverMimeType = sqlite
     .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
     .get('cover_mime_type')
@@ -77,10 +78,6 @@ export function initializeDatabase() {
   const hasLastPlayedAt = sqlite
     .prepare("SELECT name FROM pragma_table_info('tracks') WHERE name = ?")
     .get('last_played_at')
-
-  if (!hasCoverData) {
-    sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_data BLOB')
-  }
 
   if (!hasCoverMimeType) {
     sqlite.exec('ALTER TABLE tracks ADD COLUMN cover_mime_type TEXT')
@@ -122,6 +119,9 @@ export function initializeDatabase() {
       'ALTER TABLE tracks ADD COLUMN activity_dirty INTEGER NOT NULL DEFAULT 1',
     )
   }
+
+  // Bancos antigos já passaram por prepareDatabase(), que tira as capas de tracks
+  createTrackCoversTable(sqlite)
 
   for (const column of ['content_hash', 'cloud_status', 'cloud_error']) {
     const exists = sqlite

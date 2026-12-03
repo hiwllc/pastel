@@ -1,4 +1,5 @@
-import { parseCoverUrl } from '../shared/cover'
+import { isCoverThumbnailUrl, parseCoverUrl } from '../shared/cover'
+import type { Cover } from './cover-thumbnail'
 import type { LibraryRepository } from './library-repository'
 
 // Node's Buffer type doesn't structurally satisfy lib.dom's BodyInit under
@@ -9,11 +10,21 @@ function toBodyInit(body: Buffer): BodyInit {
 
 type CoverProtocolDependencies = {
   repository: LibraryRepository
+  getThumbnail: (id: number) => Cover | null
 }
 
 export function createCoverProtocolHandler({
   repository,
+  getThumbnail,
 }: CoverProtocolDependencies) {
+  const findOriginal = (id: number): Cover | null => {
+    const cover = repository.findCoverById(id)
+
+    return cover?.coverData && cover.coverMimeType
+      ? { data: cover.coverData, mimeType: cover.coverMimeType }
+      : null
+  }
+
   return async (request: Request): Promise<Response> => {
     const id = parseCoverUrl(request.url)
 
@@ -21,17 +32,19 @@ export function createCoverProtocolHandler({
       return new Response(null, { status: 404 })
     }
 
-    const cover = repository.findCoverById(id)
+    const cover = isCoverThumbnailUrl(request.url)
+      ? getThumbnail(id)
+      : findOriginal(id)
 
-    if (!cover?.coverData || !cover.coverMimeType) {
+    if (!cover) {
       return new Response(null, { status: 404 })
     }
 
-    return new Response(toBodyInit(cover.coverData), {
+    return new Response(toBodyInit(cover.data), {
       status: 200,
       headers: {
-        'content-type': cover.coverMimeType,
-        'content-length': String(cover.coverData.length),
+        'content-type': cover.mimeType,
+        'content-length': String(cover.data.length),
       },
     })
   }

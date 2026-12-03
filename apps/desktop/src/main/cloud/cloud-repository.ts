@@ -6,6 +6,7 @@ import {
   cloudPins,
   playlists,
   playlistTracks,
+  trackCovers,
   tracks,
 } from '../database/schema'
 
@@ -52,11 +53,12 @@ export function createCloudRepository(database: AppDatabase) {
           likedAt: tracks.likedAt,
           likedChangedAt: tracks.likedChangedAt,
           lastPlayedAt: tracks.lastPlayedAt,
-          coverData: tracks.coverData,
+          coverData: trackCovers.data,
           coverMimeType: tracks.coverMimeType,
           contentHash: tracks.contentHash,
         })
         .from(tracks)
+        .leftJoin(trackCovers, eq(trackCovers.trackId, tracks.id))
         .where(eq(tracks.id, id))
         .get(),
     getStatus: (id: number): CloudSyncStatus | null =>

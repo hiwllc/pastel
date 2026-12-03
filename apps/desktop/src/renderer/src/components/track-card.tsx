@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import type { CloudTrackStatus } from '../../../shared/cloud'
+import { toCoverThumbnailUrl } from '../../../shared/cover'
 import { cn } from '../../../shared/utils'
 import { CloudStatusIcon } from './cloud-status-icon'
 import { DropdownMenu, type DropdownMenuItem } from './dropdown-menu'
@@ -107,7 +108,7 @@ export function TrackCard({
 
       {track.coverUrl ? (
         <img
-          src={track.coverUrl}
+          src={toCoverThumbnailUrl(track.coverUrl)}
           alt=""
           className="size-11 rounded-xl object-cover"
         />

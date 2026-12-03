@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { toCoverThumbnailUrl } from '../../../shared/cover'
 import { cn } from '../../../shared/utils'
 import { useCloud } from '../cloud-context'
 import { useLibrary } from '../library-context'
@@ -136,7 +137,7 @@ export function Player() {
       <div className="flex gap-2 items-center min-w-0 shrink">
         {currentTrack?.coverUrl ? (
           <img
-            src={currentTrack.coverUrl}
+            src={toCoverThumbnailUrl(currentTrack.coverUrl)}
             alt=""
             className="size-9 sm:size-11 shrink-0 rounded-xl object-cover"
           />

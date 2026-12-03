@@ -22,7 +22,6 @@ export const tracks = sqliteTable('tracks', {
   activityDirty: integer('activity_dirty', { mode: 'boolean' })
     .notNull()
     .default(true),
-  coverData: blob('cover_data', { mode: 'buffer' }),
   coverMimeType: text('cover_mime_type'),
   duration: integer('duration'),
   format: text('format').notNull(),
@@ -35,6 +34,17 @@ export const tracks = sqliteTable('tracks', {
   // null = fora da nuvem; 'queued' | 'uploading' | 'synced' | 'error'
   cloudStatus: text('cloud_status'),
   cloudError: text('cloud_error'),
+})
+
+// Fora de tracks: capas têm centenas de KB, e o SQLite passa por elas pra ler
+// qualquer coluna que venha depois na mesma linha
+export const trackCovers = sqliteTable('track_covers', {
+  trackId: integer('track_id')
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: 'cascade' }),
+  // JPEG pequeno das listas, criado na primeira vez que aparece
+  thumbnail: blob('thumbnail', { mode: 'buffer' }),
+  data: blob('data', { mode: 'buffer' }).notNull(),
 })
 
 // Pastas escolhidas em "Adicionar pasta", relidas ao abrir o app

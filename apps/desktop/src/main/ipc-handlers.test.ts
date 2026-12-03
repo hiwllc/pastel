@@ -16,6 +16,8 @@ function createRepository(): LibraryRepository {
     listRecentlyPlayed: vi.fn(() => []),
     listGenres: vi.fn(() => []),
     listFileStates: vi.fn(() => []),
+    findThumbnailById: vi.fn(() => undefined),
+    saveThumbnail: vi.fn(),
     listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }

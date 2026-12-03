@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AppDatabase } from './database'
-import { tracks } from './database/schema'
+import { trackCovers, tracks } from './database/schema'
 import { createLibraryRepository } from './library-repository'
 
 describe('library repository', () => {
@@ -90,7 +90,8 @@ describe('library repository', () => {
       coverMimeType: 'image/png',
     }))
     const where = vi.fn(() => ({ get }))
-    const from = vi.fn(() => ({ where }))
+    const leftJoin = vi.fn(() => ({ where }))
+    const from = vi.fn(() => ({ leftJoin }))
     const select = vi.fn(() => ({ from }))
     const database = { select } as unknown as AppDatabase
     const repository = createLibraryRepository(database)
@@ -286,15 +287,23 @@ describe('library repository', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it('uses the track path as the upsert conflict target', () => {
+  it('upserts by path and stores the cover in its own table', () => {
+    const get = vi.fn(() => ({ id: 7 }))
     const run = vi.fn()
-    const onConflictDoUpdate = vi.fn(() => ({ run }))
-    const values = vi.fn(() => ({ onConflictDoUpdate }))
-    const insert = vi.fn(() => ({ values }))
-    const database = { insert } as unknown as AppDatabase
+    const onConflictDoUpdate = vi.fn((_config: unknown) => ({
+      returning: () => ({ get }),
+      run,
+    }))
+    const values = vi.fn((_values: unknown) => ({ onConflictDoUpdate }))
+    const insert = vi.fn((_table: unknown) => ({ values }))
+    const where = vi.fn(() => ({ run }))
+    const deleteFrom = vi.fn((_table: unknown) => ({ where }))
+    const tx = { insert, delete: deleteFrom }
+    const database = {
+      transaction: (callback: (transaction: typeof tx) => void) => callback(tx),
+    } as unknown as AppDatabase
     const repository = createLibraryRepository(database)
-
-    repository.upsert({
+    const track = {
       path: '/music/track.mp3',
       title: 'Track',
       artist: 'Artist',
@@ -306,19 +315,28 @@ describe('library repository', () => {
       format: 'MPEG',
       fileSize: 1024,
       modifiedAt: 1,
+    }
+
+    repository.upsert(track)
+
+    expect(insert.mock.calls).toEqual([[tracks], [trackCovers]])
+    expect(onConflictDoUpdate.mock.calls[0]?.[0]).toMatchObject({
+      target: tracks.path,
+      set: { coverMimeType: 'image/png' },
+    })
+    expect(values.mock.calls[0]?.[0]).not.toHaveProperty('coverData')
+    expect(values).toHaveBeenLastCalledWith({
+      trackId: 7,
+      data: Buffer.from([1, 2, 3]),
+    })
+    // Capa nova invalida a miniatura antiga
+    expect(onConflictDoUpdate.mock.calls[1]?.[0]).toMatchObject({
+      set: { thumbnail: null },
     })
 
-    expect(insert).toHaveBeenCalledWith(tracks)
-    expect(onConflictDoUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        target: tracks.path,
-        set: expect.objectContaining({
-          coverData: Buffer.from([1, 2, 3]),
-          coverMimeType: 'image/png',
-        }),
-      }),
-    )
-    expect(run).toHaveBeenCalledOnce()
+    repository.upsert({ ...track, coverData: null, coverMimeType: null })
+
+    expect(deleteFrom).toHaveBeenCalledWith(trackCovers)
   })
 
   it('records a play timestamp for a track', () => {
