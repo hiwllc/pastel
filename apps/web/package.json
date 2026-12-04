@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "App do Pastel no celular: PWA que toca a biblioteca enviada pra nuvem",
+  "license": "Unlicense",
   "type": "module",
   "scripts": {
     "dev": "vite",

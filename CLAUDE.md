@@ -26,11 +26,13 @@ Como as peças da nuvem se conversam: o desktop envia faixas e playlists pra `ap
 - `pnpm install` na raiz instala tudo. Os scripts da raiz delegam: `pnpm dev`/`build`/`build:mac` vão pro desktop (`--filter pastelplay`), `pnpm dev:web`/`build:web` pro app do celular, `pnpm dev:api` pra API, e `pnpm typecheck`/`lint`/`test` rodam em todos os pacotes (`-r`). É isso que o CI (`.github/workflows/ci.yml`) chama.
 - O release (`.github/workflows/release.yml`) roda o `electron-builder` com `pnpm --filter pastelplay exec`, ou seja, dentro de `apps/desktop`.
 
-## Deploy da API e do app do celular
+## Deploy da API, do app do celular e da landing page
 
-Todo push na `main` publica os dois, no job `deploy` do `ci.yml`, depois que os testes passam: migrações do D1 → Worker → Cloudflare Pages. Precisa dos secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` no GitHub (README, "Deploy automático"); sem eles o job só avisa e termina verde (forks). Publica sempre, sem filtrar por pasta alterada: um deploy que falhou é refeito pelo próximo push.
+Todo push na `main` publica os três, no job `deploy` do `ci.yml`, depois que os testes passam: migrações do D1 → Worker → app do celular (Pages, projeto `pastel-app`) → landing page (Pages, projeto `pastel-play`, só no repositório original). Precisa dos secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` no GitHub (README, "Deploy automático"); sem eles o job só avisa e termina verde (forks). Publica sempre, sem filtrar por pasta alterada: um deploy que falhou é refeito pelo próximo push.
 
 **Migração precisa funcionar com a API antiga**, que continua no ar até o passo seguinte, e com desktops antigos, que atualizam quando a pessoa quiser: adicionar coluna pode, renomear ou apagar não.
+
+**Nunca rode `wrangler pages project create` dentro de `apps/api`**: sem `--force`, o wrangler desvia pra Workers e publica o que achar no `wrangler.jsonc` da pasta. Em 2026-12-04 isso pôs no ar uma segunda cópia da API, ligada ao banco de produção (apagada em seguida).
 
 ## Release do app desktop
 

@@ -1,7 +1,7 @@
 name: CI
 
-# Todo push na main: testa e, se passar, publica a API e o app do celular na
-# Cloudflare. PRs só testam. Botão (Actions → CI → Run workflow): roda de novo
+# Todo push na main: testa e, se passar, publica a API, o app do celular e a
+# landing page na Cloudflare. PRs só testam. Botão (Actions → CI → Run workflow): roda de novo
 
 on:
   push:
@@ -123,3 +123,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm --filter @pastel/api exec wrangler pages deploy ../web/dist --project-name pastel-app --branch main
+
+      # Por último: não depende de nada acima, e uma falha aqui não segura o app.
+      # Num fork, o projeto do Pages não existe
+      - name: Publicar a landing page
+        if: env.HAS_TOKEN == 'true' && github.repository == 'hiwllc/pastel'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @pastel/api exec wrangler pages deploy ../desktop/docs --project-name pastel-play --branch main

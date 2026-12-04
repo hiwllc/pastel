@@ -2,6 +2,7 @@
   "name": "pastel",
   "private": true,
   "description": "Monorepo do Pastel: app desktop, API na nuvem e app do celular",
+  "license": "Unlicense",
   "scripts": {
     "dev": "pnpm --filter pastelplay dev",
     "dev:web": "pnpm --filter @pastel/web dev",

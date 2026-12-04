@@ -39,8 +39,12 @@ pnpm lint                   # Biome (lint + format check)
 
 Documentação de arquitetura e convenções de código está em [`CLAUDE.md`](./CLAUDE.md).
 
-Uma landing page estática (`docs/index.html`, sem build, pronta pra GitHub Pages) fica em [`docs/`](./docs/index.html) — ainda não publicada (falta habilitar Pages nas configurações do repositório).
+A landing page ([pastel-play.pages.dev](https://pastel-play.pages.dev)) é um arquivo estático, sem build, em [`docs/`](./docs/index.html).
 
 ## Stack
 
 Electron · React · TypeScript (strict) · Vite · Tailwind · Drizzle ORM + better-sqlite3 · Biome
+
+## Licença
+
+Domínio público ([Unlicense](../../LICENSE)). Os instaladores incluem o [ffmpeg](https://ffmpeg.org), que é GPL.
