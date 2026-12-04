@@ -4,6 +4,14 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.9](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.8...v0.1.0-beta.9) (2026-12-04)
+
+
+### Adicionado
+
+* **desktop:** app avisa quando sai uma versão nova ([4ea2b86](https://github.com/hiwllc/pastel/commit/4ea2b860a3f13f70fc7c75dd4af113680aa18b06))
+* **desktop:** app avisa quando sai uma versão nova ([a7da0dc](https://github.com/hiwllc/pastel/commit/a7da0dc1bad6f7175eb993e6f51dfd6c2cdde323))
+
 ## [0.1.0-beta.8](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.7...v0.1.0-beta.8) (2026-12-04)
 
 
