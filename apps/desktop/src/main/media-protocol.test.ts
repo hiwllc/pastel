@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { buildMediaUrl } from '../shared/player'
@@ -18,6 +21,9 @@ function createRepository(
     recordPlay: vi.fn(),
     listRecentlyPlayed: vi.fn(() => []),
     listGenres: vi.fn(() => []),
+    listFileStates: vi.fn(() => []),
+    findThumbnailById: vi.fn(() => undefined),
+    saveThumbnail: vi.fn(),
     listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }
@@ -96,59 +102,45 @@ describe('media protocol handler', () => {
     expect(response.headers.get('content-range')).toBeNull()
   })
 
-  it('transcodes AIFF tracks to WAV and serves the requested Range', async () => {
-    const findById = vi.fn(() => ({ path: '/music/track.aiff' }))
-    const repository = createRepository(findById)
-    const readAudioFile = vi.fn(async () => Buffer.from('raw-aiff-bytes'))
-    const transcodeAiff = vi.fn(() => Buffer.from('0123456789'))
+  it('converts only the requested Range of an AIFF track to WAV', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pastelplay-media-'))
+    const path = join(directory, 'track.aiff')
+    // 16 bits, mono, 44100 Hz, duas amostras
+    await writeFile(
+      path,
+      Buffer.from(
+        '464f524d0000003241494646' +
+          '434f4d4d0000001200010000000200' +
+          '10400eac44000000000000' +
+          '53534e440000000c000000000000000001020304',
+        'hex',
+      ),
+    )
     const handler = createMediaProtocolHandler({
-      repository,
-      readAudioFile,
-      transcodeAiff,
+      repository: createRepository(vi.fn(() => ({ path }))),
     })
 
-    const request = new Request(buildMediaUrl(7), {
-      headers: { range: 'bytes=2-4' },
-    })
-    const response = await handler(request)
+    try {
+      const response = await handler(
+        new Request(buildMediaUrl(7), { headers: { range: 'bytes=44-46' } }),
+      )
 
-    expect(readAudioFile).toHaveBeenCalledWith('/music/track.aiff')
-    expect(transcodeAiff).toHaveBeenCalledWith(Buffer.from('raw-aiff-bytes'))
-    expect(response.status).toBe(206)
-    expect(response.headers.get('content-type')).toBe('audio/wav')
-    expect(response.headers.get('content-range')).toBe('bytes 2-4/10')
-    expect(await response.text()).toBe('234')
+      expect(response.status).toBe(206)
+      expect(response.headers.get('content-type')).toBe('audio/wav')
+      expect(response.headers.get('content-range')).toBe('bytes 44-46/48')
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(
+        Buffer.from([2, 1, 4]),
+      )
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
-  it('reuses a cached AIFF transcode instead of transcoding again', async () => {
-    const findById = vi.fn(() => ({ path: '/music/track.aiff' }))
-    const repository = createRepository(findById)
-    const readAudioFile = vi.fn(async () => Buffer.from('raw-aiff-bytes'))
-    const transcodeAiff = vi.fn(() => Buffer.from('0123456789'))
+  it('responds with 415 when the AIFF cannot be read', async () => {
     const handler = createMediaProtocolHandler({
-      repository,
-      readAudioFile,
-      transcodeAiff,
-    })
-
-    await handler(new Request(buildMediaUrl(7)))
-    await handler(new Request(buildMediaUrl(7)))
-
-    expect(readAudioFile).toHaveBeenCalledOnce()
-    expect(transcodeAiff).toHaveBeenCalledOnce()
-  })
-
-  it('responds with 415 when the AIFF transcode fails', async () => {
-    const findById = vi.fn(() => ({ path: '/music/track.aiff' }))
-    const repository = createRepository(findById)
-    const readAudioFile = vi.fn(async () => Buffer.from('raw-aiff-bytes'))
-    const transcodeAiff = vi.fn(() => {
-      throw new Error('unsupported AIFC variant')
-    })
-    const handler = createMediaProtocolHandler({
-      repository,
-      readAudioFile,
-      transcodeAiff,
+      repository: createRepository(
+        vi.fn(() => ({ path: '/does/not/exist.aiff' })),
+      ),
     })
 
     const response = await handler(new Request(buildMediaUrl(7)))

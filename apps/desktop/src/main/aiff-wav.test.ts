@@ -1,5 +1,37 @@
+import { Readable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { transcodeAiffToWav, UnsupportedAiffError } from './aiff-transcoder'
+import {
+  createWavStream,
+  parseAiffLayout,
+  UnsupportedAiffError,
+  wavSize,
+} from './aiff-wav'
+
+async function toWav(
+  aiff: Buffer,
+  range?: { start: number; end: number },
+  pieceSize = 5,
+): Promise<Buffer> {
+  const layout = await parseAiffLayout(
+    async (offset, length) => aiff.subarray(offset, offset + length),
+    aiff.length,
+  )
+  const stream = createWavStream(
+    'track.aiff',
+    layout,
+    range ?? { start: 0, end: wavSize(layout) - 1 },
+    // Pedaços que não fecham com o tamanho da amostra, como no disco
+    (_path, { start, end }) => {
+      const bytes = aiff.subarray(start, end + 1)
+      const pieces: Array<Buffer> = []
+      for (let i = 0; i < bytes.length; i += pieceSize) {
+        pieces.push(bytes.subarray(i, i + pieceSize))
+      }
+      return Readable.from(pieces)
+    },
+  )
+  return Buffer.concat(await stream.toArray())
+}
 
 const SAMPLE_RATE_44100 = Buffer.from([
   0x40, 0x0e, 0xac, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -56,8 +88,8 @@ function buildAiffBuffer({
   return Buffer.concat([form, body])
 }
 
-describe('aiff transcoder', () => {
-  it('transcodes a minimal 16-bit AIFF into a playable WAV buffer', () => {
+describe('aiff to wav', () => {
+  it('transcodes a minimal 16-bit AIFF into a playable WAV buffer', async () => {
     const aiff = buildAiffBuffer({
       channels: 1,
       sampleRateBytes: SAMPLE_RATE_44100,
@@ -65,7 +97,7 @@ describe('aiff transcoder', () => {
       sampleDataBytes: Buffer.from([0x01, 0x00, 0x7f, 0xff]),
     })
 
-    const wav = transcodeAiffToWav(aiff)
+    const wav = await toWav(aiff)
 
     expect(wav.toString('ascii', 0, 4)).toBe('RIFF')
     expect(wav.toString('ascii', 8, 12)).toBe('WAVE')
@@ -75,7 +107,7 @@ describe('aiff transcoder', () => {
     expect(wav.subarray(44)).toEqual(Buffer.from([0x00, 0x01, 0xff, 0x7f]))
   })
 
-  it('decodes a 48000 Hz sample rate from its 80-bit extended float encoding', () => {
+  it('decodes a 48000 Hz sample rate from its 80-bit extended float encoding', async () => {
     const aiff = buildAiffBuffer({
       channels: 2,
       sampleRateBytes: SAMPLE_RATE_48000,
@@ -83,12 +115,12 @@ describe('aiff transcoder', () => {
       sampleDataBytes: Buffer.from([0x00, 0x00, 0x00, 0x00]),
     })
 
-    const wav = transcodeAiffToWav(aiff)
+    const wav = await toWav(aiff)
 
     expect(wav.readUInt32LE(24)).toBe(48000)
   })
 
-  it('converts signed 8-bit AIFF samples to unsigned WAV samples', () => {
+  it('converts signed 8-bit AIFF samples to unsigned WAV samples', async () => {
     const aiff = buildAiffBuffer({
       channels: 1,
       sampleRateBytes: SAMPLE_RATE_44100,
@@ -96,12 +128,12 @@ describe('aiff transcoder', () => {
       sampleDataBytes: Buffer.from([0x00, 0xff]),
     })
 
-    const wav = transcodeAiffToWav(aiff)
+    const wav = await toWav(aiff)
 
     expect(wav.subarray(44)).toEqual(Buffer.from([0x80, 0x7f]))
   })
 
-  it('correctly skips an odd-length chunk between COMM and SSND (IFF padding)', () => {
+  it('correctly skips an odd-length chunk between COMM and SSND (IFF padding)', async () => {
     const extraChunk = Buffer.concat([
       Buffer.from('ANNO', 'ascii'),
       (() => {
@@ -120,12 +152,12 @@ describe('aiff transcoder', () => {
       extraChunk,
     })
 
-    const wav = transcodeAiffToWav(aiff)
+    const wav = await toWav(aiff)
 
     expect(wav.subarray(44)).toEqual(Buffer.from([0x10, 0x00]))
   })
 
-  it('rejects compressed AIFC containers instead of producing garbled audio', () => {
+  it('rejects compressed AIFC containers instead of producing garbled audio', async () => {
     const aiff = buildAiffBuffer({
       formType: 'AIFC',
       channels: 1,
@@ -134,10 +166,10 @@ describe('aiff transcoder', () => {
       sampleDataBytes: Buffer.from([0x00, 0x00]),
     })
 
-    expect(() => transcodeAiffToWav(aiff)).toThrow(UnsupportedAiffError)
+    await expect(toWav(aiff)).rejects.toThrow(UnsupportedAiffError)
   })
 
-  it('rejects unsupported bit depths', () => {
+  it('rejects unsupported bit depths', async () => {
     const aiff = buildAiffBuffer({
       channels: 1,
       sampleRateBytes: SAMPLE_RATE_44100,
@@ -145,6 +177,43 @@ describe('aiff transcoder', () => {
       sampleDataBytes: Buffer.from([0x00, 0x00]),
     })
 
-    expect(() => transcodeAiffToWav(aiff)).toThrow(UnsupportedAiffError)
+    await expect(toWav(aiff)).rejects.toThrow(UnsupportedAiffError)
+  })
+
+  it.each([
+    8, 16, 24, 32,
+  ])('serves any byte range of a %i-bit file identical to the whole conversion', async (bitsPerSample) => {
+    const aiff = buildAiffBuffer({
+      channels: 2,
+      sampleRateBytes: SAMPLE_RATE_44100,
+      bitsPerSample,
+      sampleDataBytes: Buffer.from(
+        Array.from({ length: 24 }, (_, index) => index + 1),
+      ),
+    })
+    const whole = await toWav(aiff)
+    expect(whole).toHaveLength(44 + 24)
+
+    for (let start = 40; start < whole.length; start += 1) {
+      for (let end = start; end < whole.length; end += 1) {
+        expect(await toWav(aiff, { start, end })).toEqual(
+          whole.subarray(start, end + 1),
+        )
+      }
+    }
+  })
+
+  it('uses only what exists on disk when the file was cut short', async () => {
+    const aiff = buildAiffBuffer({
+      channels: 1,
+      sampleRateBytes: SAMPLE_RATE_44100,
+      bitsPerSample: 16,
+      sampleDataBytes: Buffer.from([1, 2, 3, 4, 5, 6]),
+    })
+
+    const wav = await toWav(aiff.subarray(0, aiff.length - 3))
+
+    expect(wav.readUInt32LE(40)).toBe(2)
+    expect(wav.subarray(44)).toEqual(Buffer.from([2, 1]))
   })
 })

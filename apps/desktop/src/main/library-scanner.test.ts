@@ -86,6 +86,9 @@ describe('library scanner', () => {
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
       listGenres: vi.fn(() => []),
+      listFileStates: vi.fn(() => []),
+      findThumbnailById: vi.fn(() => undefined),
+      saveThumbnail: vi.fn(),
       listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
@@ -149,6 +152,9 @@ describe('library scanner', () => {
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
       listGenres: vi.fn(() => []),
+      listFileStates: vi.fn(() => []),
+      findThumbnailById: vi.fn(() => undefined),
+      saveThumbnail: vi.fn(),
       listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
@@ -193,6 +199,9 @@ describe('library scanner', () => {
       recordPlay: vi.fn(),
       listRecentlyPlayed: vi.fn(() => []),
       listGenres: vi.fn(() => []),
+      listFileStates: vi.fn(() => []),
+      findThumbnailById: vi.fn(() => undefined),
+      saveThumbnail: vi.fn(),
       listRecommendationCandidates: vi.fn(() => []),
       deleteAll: vi.fn(() => 0),
     }
@@ -214,5 +223,39 @@ describe('library scanner', () => {
       ([progress]) => progress.currentPath,
     )
     expect([...reportedPaths].sort()).toEqual([...paths].sort())
+  })
+
+  it('skips files before reading tags and stops when aborted', async () => {
+    const directory = await createTemporaryDirectory()
+    await Promise.all([
+      writeFile(join(directory, 'known.mp3'), 'audio'),
+      writeFile(join(directory, 'new.mp3'), 'audio'),
+    ])
+    const upsert = vi.fn()
+    const repository = { upsert } as unknown as LibraryRepository
+    const readMetadata = vi.fn(async () => ({ common: {}, format: {} }))
+    const scan = createLibraryScanner({ repository, readMetadata })
+
+    await expect(
+      scan(directory, undefined, {
+        shouldSkip: (path, file) =>
+          path.endsWith('known.mp3') && file.fileSize === 5,
+      }),
+    ).resolves.toMatchObject({ discovered: 2, indexed: 1, failed: 0 })
+    expect(readMetadata).toHaveBeenCalledExactlyOnceWith(
+      join(directory, 'new.mp3'),
+    )
+
+    const controller = new AbortController()
+    upsert.mockClear()
+    readMetadata.mockImplementation(async () => {
+      controller.abort()
+      return { common: {}, format: {} }
+    })
+
+    await expect(
+      scan(directory, undefined, { signal: controller.signal }),
+    ).resolves.toMatchObject({ indexed: 0, cancelled: true })
+    expect(upsert).not.toHaveBeenCalled()
   })
 })

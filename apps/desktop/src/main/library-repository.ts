@@ -8,7 +8,7 @@ import type {
   LibraryTrack,
 } from '../shared/library'
 import type { AppDatabase } from './database'
-import { tracks } from './database/schema'
+import { trackCovers, tracks } from './database/schema'
 import { countGenres, GENRE_SEPARATOR } from './genre'
 import type { RecommendationCandidate } from './recommendation'
 
@@ -44,6 +44,8 @@ export type LibraryRepository = {
   findCoverById: (
     id: number,
   ) => { coverData: Buffer | null; coverMimeType: string | null } | undefined
+  findThumbnailById: (id: number) => Buffer | undefined
+  saveThumbnail: (id: number, thumbnail: Buffer) => void
   upsert: (track: TrackUpsert) => void
   deleteById: (id: number) => number
   deleteAll: () => number
@@ -51,6 +53,10 @@ export type LibraryRepository = {
   recordPlay: (id: number) => void
   listRecentlyPlayed: (limit: number) => Array<LibraryTrack>
   listGenres: () => Array<LibraryGenre>
+  // Pro rescan saber quais arquivos mudaram desde a última leitura
+  listFileStates: () => Array<
+    Pick<LibraryTrack, 'path' | 'fileSize' | 'modifiedAt'>
+  >
   listRecommendationCandidates: () => Array<RecommendationCandidate>
 }
 
@@ -133,12 +139,26 @@ export function createLibraryRepository(
     findCoverById: (id) =>
       database
         .select({
-          coverData: tracks.coverData,
+          coverData: trackCovers.data,
           coverMimeType: tracks.coverMimeType,
         })
         .from(tracks)
+        .leftJoin(trackCovers, eq(trackCovers.trackId, tracks.id))
         .where(eq(tracks.id, id))
         .get(),
+    findThumbnailById: (id) =>
+      database
+        .select({ thumbnail: trackCovers.thumbnail })
+        .from(trackCovers)
+        .where(eq(trackCovers.trackId, id))
+        .get()?.thumbnail ?? undefined,
+    saveThumbnail: (id, thumbnail) => {
+      database
+        .update(trackCovers)
+        .set({ thumbnail })
+        .where(eq(trackCovers.trackId, id))
+        .run()
+    },
     deleteById: (id) => {
       return database.delete(tracks).where(eq(tracks.id, id)).run().changes
     },
@@ -196,6 +216,15 @@ export function createLibraryRepository(
           .where(isNotNull(tracks.genre))
           .all(),
       ),
+    listFileStates: () =>
+      database
+        .select({
+          path: tracks.path,
+          fileSize: tracks.fileSize,
+          modifiedAt: tracks.modifiedAt,
+        })
+        .from(tracks)
+        .all(),
     listRecommendationCandidates: () =>
       database
         .select({
@@ -206,33 +235,49 @@ export function createLibraryRepository(
         })
         .from(tracks)
         .all(),
-    upsert: (track) => {
+    upsert: ({ coverData, ...track }) => {
       const now = Date.now()
 
-      database
-        .insert(tracks)
-        .values({
-          ...track,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: tracks.path,
-          set: {
-            title: track.title,
-            artist: track.artist,
-            album: track.album,
-            genre: track.genre,
-            coverData: track.coverData,
-            coverMimeType: track.coverMimeType,
-            duration: track.duration,
-            format: track.format,
-            fileSize: track.fileSize,
-            modifiedAt: track.modifiedAt,
+      database.transaction((tx) => {
+        const { id } = tx
+          .insert(tracks)
+          .values({
+            ...track,
+            createdAt: now,
             updatedAt: now,
-          },
-        })
-        .run()
+          })
+          .onConflictDoUpdate({
+            target: tracks.path,
+            set: {
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              genre: track.genre,
+              coverMimeType: track.coverMimeType,
+              duration: track.duration,
+              format: track.format,
+              fileSize: track.fileSize,
+              modifiedAt: track.modifiedAt,
+              updatedAt: now,
+            },
+          })
+          .returning({ id: tracks.id })
+          .get()
+
+        if (!coverData) {
+          tx.delete(trackCovers).where(eq(trackCovers.trackId, id)).run()
+          return
+        }
+
+        // A capa pode ter mudado: a miniatura é refeita quando aparecer
+        tx.insert(trackCovers)
+          .values({ trackId: id, data: coverData })
+          .onConflictDoUpdate({
+            target: trackCovers.trackId,
+            set: { data: coverData, thumbnail: null },
+          })
+          .run()
+      })
     },
   }
 }

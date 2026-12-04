@@ -20,6 +20,7 @@ Critérios de aceite:
 - [x] Scan roda no processo `main` (nunca no renderer)
 - [x] Metadata é extraída e persistida no banco local (better-sqlite3 + Drizzle)
 - [x] Re-scan não duplica faixas já indexadas
+- [x] Pastas escolhidas são relidas automaticamente ao abrir o app (só arquivos novos ou alterados)
 - [x] Lista de faixas aparece na UI do renderer
 
 ---

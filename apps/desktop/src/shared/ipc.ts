@@ -29,6 +29,7 @@ export const IPC_CHANNELS = {
   libraryReset: 'library:reset',
   libraryScan: 'library:scan',
   libraryScanProgress: 'library:scan-progress',
+  libraryRescanned: 'library:rescanned',
   libraryDeleteTrack: 'library:deleteTrack',
   libraryToggleLiked: 'library:toggleLiked',
   libraryRecordPlay: 'library:recordPlay',
@@ -73,6 +74,8 @@ export type AppApi = {
     onScanProgress: (
       callback: (progress: LibraryScanProgress) => void,
     ) => () => void
+    // Push do main: o rescan automático indexou faixas novas ou alteradas
+    onRescanned: (callback: (indexed: number) => void) => () => void
     deleteTrack: (id: number) => Promise<{ deleted: boolean }>
     toggleLiked: (id: number) => Promise<LibraryToggleLikedResult>
     recordPlay: (id: number) => Promise<void>

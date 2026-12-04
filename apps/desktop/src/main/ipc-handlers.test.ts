@@ -15,6 +15,9 @@ function createRepository(): LibraryRepository {
     recordPlay: vi.fn(),
     listRecentlyPlayed: vi.fn(() => []),
     listGenres: vi.fn(() => []),
+    listFileStates: vi.fn(() => []),
+    findThumbnailById: vi.fn(() => undefined),
+    saveThumbnail: vi.fn(),
     listRecommendationCandidates: vi.fn(() => []),
     deleteAll: vi.fn(() => 0),
   }
@@ -571,5 +574,40 @@ describe('IPC handlers: ganchos da nuvem', () => {
     expect(cloudHooks.resetLibrary).toHaveBeenCalledWith({
       removeFromCloud: true,
     })
+  })
+
+  it('keeps the folders used by the automatic rescan up to date', async () => {
+    const repository = createRepository()
+    vi.mocked(repository.findById).mockReturnValue({ path: '/music/a.mp3' })
+    vi.mocked(repository.deleteById).mockReturnValue(1)
+    const libraryFolders = {
+      add: vi.fn(),
+      excludePath: vi.fn(),
+      deleteAll: vi.fn(),
+    }
+    const libraryRescan = { cancel: vi.fn() }
+    const handlers = createIpcHandlers({
+      repository,
+      playlistRepository: createPlaylistRepositoryFake(),
+      chooseLibraryDirectory: vi.fn(async () => '/music'),
+      confirmLibraryReset: vi.fn(async () => ({
+        confirmed: true,
+        removeFromCloud: false,
+      })),
+      getUserName: vi.fn(() => 'wallace'),
+      scanLibrary: vi.fn(),
+      libraryFolders,
+      libraryRescan,
+    })
+
+    await handlers.scanLibrary()
+    expect(libraryFolders.add).toHaveBeenCalledWith('/music')
+
+    handlers.deleteTrack(7)
+    expect(libraryFolders.excludePath).toHaveBeenCalledWith('/music/a.mp3')
+
+    await handlers.resetLibrary()
+    expect(libraryRescan.cancel).toHaveBeenCalledOnce()
+    expect(libraryFolders.deleteAll).toHaveBeenCalledOnce()
   })
 })
