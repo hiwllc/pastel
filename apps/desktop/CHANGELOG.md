@@ -4,6 +4,18 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 A partir de 2026-11-28 as novas seções são geradas pelo [release-please](https://github.com/googleapis/release-please) a partir das mensagens de commit (`feat:` → Adicionado, `fix:` → Corrigido, `perf:` → Desempenho) e entram logo abaixo deste parágrafo. Não edite este arquivo à mão. A última seção, escrita à mão no formato Keep a Changelog, é o histórico de antes disso.
 
+## [0.1.0-beta.8](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.7...v0.1.0-beta.8) (2026-12-04)
+
+
+### Adicionado
+
+* **desktop:** pastas da biblioteca são relidas ao abrir o app ([158b7e5](https://github.com/hiwllc/pastel/commit/158b7e5ffbb126d018a45ee96e2dbf44f71761e0))
+
+
+### Desempenho
+
+* **desktop:** app abre mais rápido e usa menos memória ([dc84ab7](https://github.com/hiwllc/pastel/commit/dc84ab7f046a5a4755478a9f3be4411c6ad9e0fa))
+
 ## [0.1.0-beta.7](https://github.com/hiwllc/pastel/compare/v0.1.0-beta.6...v0.1.0-beta.7) (2026-12-02)
 
 
