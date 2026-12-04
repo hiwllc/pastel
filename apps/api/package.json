@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "API do Pastel na nuvem: Cloudflare Workers + Hono + D1 + R2",
+  "license": "Unlicense",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

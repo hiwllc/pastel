@@ -1,6 +1,6 @@
 # Pastel
 
-Player de música local que também toca no celular, sem depender do computador ligado.
+Player de música local que também toca no celular, sem depender do computador ligado. Conheça e baixe em [pastel-play.pages.dev](https://pastel-play.pages.dev).
 
 O **Pastelplay** (desktop) organiza e toca a sua biblioteca de arquivos (MP3, WAV, FLAC, AIFF). Você escolhe quais músicas e playlists vão pra nuvem. Elas são comprimidas (AAC 192 kbps) e enviadas pra uma conta da Cloudflare **sua**. O **app do celular** é um app web instalável (PWA) que toca essas músicas, inclusive com a tela bloqueada e sem internet. Não precisa de App Store.
 
@@ -96,7 +96,7 @@ O endereço fixo é `https://<nome-do-seu-app>.pages.dev`. Os endereços com pre
 
 ### Deploy automático
 
-Com os dois secrets abaixo em **Settings → Secrets and variables → Actions**, todo push na `main` que passa nos testes aplica as migrações e publica a API e o app do celular. Sem eles, o job só avisa que pulou.
+Com os dois secrets abaixo em **Settings → Secrets and variables → Actions**, todo push na `main` que passa nos testes aplica as migrações e publica a API e o app do celular. A landing page também é publicada, mas só neste repositório (num fork, esse passo é pulado). Sem eles, o job só avisa que pulou.
 
 - `CLOUDFLARE_API_TOKEN`: em [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens), use o modelo **Edit Cloudflare Workers** e acrescente **Account → D1 → Edit** e **Account → Cloudflare Pages → Edit**, limitado à sua conta.
 - `CLOUDFLARE_ACCOUNT_ID`: aparece em `npx wrangler whoami`.
@@ -122,3 +122,9 @@ Automatizadas com release-please e GitHub Actions: cada `feat:`/`fix:` na `main`
 ## Pastel Radio
 
 O `apps/radio` usa npm e fica fora do workspace: `cd apps/radio && npm install && npm start`. Copie `playlist.example.m3u8` pra `thisishowwefeel.m3u8` e aponte pras suas músicas.
+
+## Licença
+
+O código é de domínio público ([Unlicense](LICENSE)): pode copiar, modificar, distribuir e vender, sem pedir nem citar ninguém.
+
+Isso vale pro código deste repositório. As dependências têm licenças próprias, e os instaladores do desktop incluem o [ffmpeg](https://ffmpeg.org), que é GPL. O `apps/radio` é um projeto à parte, com a licença indicada no `package.json` dele (ISC).

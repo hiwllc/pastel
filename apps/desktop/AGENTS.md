@@ -19,7 +19,6 @@ Funcionalidades centrais:
 - **Electron** (via `electron-vite`) — shell desktop, IPC entre processo `main` e `renderer`
 - **TypeScript** — modo `strict` em todo o projeto
 - **React + Vite** — UI do renderer
-- **essentia.js** (WASM) — instalado desde o scaffold inicial pra detecção de BPM/tonalidade (Camelot), mas ainda não usado em código nenhum (feature despriorizada por enquanto, ver nota acima)
 - **better-sqlite3 + Drizzle ORM** — persistência local da biblioteca (mesmo padrão de schema/queries usado no projeto Next.js, só troca o driver pra SQLite)
 - **Biome** — lint + format
 - Gerenciador de pacotes: **pnpm**
