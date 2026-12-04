@@ -61,6 +61,7 @@ import { createLibraryScanner } from './library-scanner'
 import { createMediaProtocolHandler } from './media-protocol'
 import { createPlaylistRepository } from './playlist-repository'
 import { buildTrayMenuTemplate } from './tray-menu'
+import { createUpdateChecker, type UpdateChecker } from './update-checker'
 
 app.setName('Pastelplay')
 
@@ -68,12 +69,16 @@ app.setName('Pastelplay')
 // (a pessoa curte no celular olhando pra cá); escondida na bandeja, a cada 5 min
 const ACTIVITY_VISIBLE_INTERVAL_MS = 10_000
 const ACTIVITY_HIDDEN_INTERVAL_MS = 5 * 60_000
+// O updateChecker decide se já passou um dia; de hora em hora cobre o computador
+// que dorme e a abertura sem internet
+const UPDATE_CHECK_INTERVAL_MS = 60 * 60_000
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
 let getCoverThumbnail: ((id: number) => Cover | null) | null = null
 let libraryRescan: LibraryRescan | null = null
+let updateChecker: UpdateChecker | null = null
 let trayPlayerState: TrayPlayerState = {
   currentTrackTitle: null,
   currentTrackId: null,
@@ -288,6 +293,21 @@ app.whenReady().then(async () => {
     createClient: createCloudApiClient,
   })
 
+  const updateSettingsPath = join(app.getPath('userData'), 'updates.json')
+  const updates = await createUpdateChecker({
+    currentVersion: app.getVersion(),
+    fetch,
+    readFile: () => readFile(updateSettingsPath, 'utf8').catch(() => null),
+    writeFile: (contents) => writeFile(updateSettingsPath, contents),
+    notify: (update) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.updateChanged, update)
+      }
+    },
+    now: Date.now,
+  })
+  updateChecker = updates
+
   protocol.handle(
     MEDIA_PROTOCOL_SCHEME,
     createMediaProtocolHandler({ repository }),
@@ -349,6 +369,8 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(IPC_CHANNELS.ping, ipcHandlers.ping)
   ipcMain.handle(IPC_CHANNELS.systemGetUserName, ipcHandlers.getUserName)
+  ipcMain.handle(IPC_CHANNELS.updateGetAvailable, () => updates.getAvailable())
+  ipcMain.handle(IPC_CHANNELS.updateDismiss, () => updates.dismiss())
   ipcMain.handle(IPC_CHANNELS.cloudGetConnection, () =>
     cloudHandlers.getConnection(),
   )
@@ -462,6 +484,9 @@ app.whenReady().then(async () => {
   createTray()
   // Retoma envios que ficaram pela metade quando o app fechou
   void cloudService.resume()
+
+  void updates.checkIfDue()
+  setInterval(() => void updates.checkIfDue(), UPDATE_CHECK_INTERVAL_MS)
 
   let lastActivitySync = Date.now()
   const syncActivity = () => {
@@ -620,11 +645,16 @@ function updateTrayMenu(): void {
       onNext: () => sendPlayerCommand('skipNext'),
       onPrevious: () => sendPlayerCommand('skipPrevious'),
       onShowWindow: () => mainWindow?.show(),
+      onToggleUpdateNotices: () => {
+        void updateChecker?.setEnabled(!updateChecker.isEnabled())
+        updateTrayMenu()
+      },
       onQuit: () => {
         isQuitting = true
         app.quit()
       },
     },
+    updateChecker?.isEnabled() ?? true,
     getTrayTrackIcon(),
   )
 

@@ -21,6 +21,7 @@ import type {
 } from './library'
 import type { PlayerTrayCommand, TrayPlayerState } from './player'
 import type { PlaylistWithCount } from './playlist'
+import type { AvailableUpdate } from './update'
 
 export const IPC_CHANNELS = {
   ping: 'ping',
@@ -48,6 +49,9 @@ export const IPC_CHANNELS = {
   playerStateChanged: 'player:stateChanged',
   playerCommand: 'player:command',
   systemGetUserName: 'system:getUserName',
+  updateGetAvailable: 'update:getAvailable',
+  updateDismiss: 'update:dismiss',
+  updateChanged: 'update:changed',
   cloudGetConnection: 'cloud:getConnection',
   cloudConnect: 'cloud:connect',
   cloudDisconnect: 'cloud:disconnect',
@@ -107,6 +111,14 @@ export type AppApi = {
   }
   system: {
     getUserName: () => Promise<string>
+  }
+  update: {
+    getAvailable: () => Promise<AvailableUpdate | null>
+    dismiss: () => Promise<void>
+    // Push do main: saiu versão nova, ou o aviso deixou de valer (null)
+    onChanged: (
+      callback: (update: AvailableUpdate | null) => void,
+    ) => () => void
   }
   cloud: {
     getConnection: () => Promise<CloudConnection | null>

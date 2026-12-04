@@ -6,6 +6,7 @@ import type {
   LibraryScanProgress,
 } from '../shared/library'
 import type { PlayerTrayCommand } from '../shared/player'
+import type { AvailableUpdate } from '../shared/update'
 
 const api: AppApi = {
   ping: () => ipcRenderer.invoke(IPC_CHANNELS.ping),
@@ -93,6 +94,21 @@ const api: AppApi = {
   },
   system: {
     getUserName: () => ipcRenderer.invoke(IPC_CHANNELS.systemGetUserName),
+  },
+  update: {
+    getAvailable: () => ipcRenderer.invoke(IPC_CHANNELS.updateGetAvailable),
+    dismiss: () => ipcRenderer.invoke(IPC_CHANNELS.updateDismiss),
+    onChanged: (callback) => {
+      const listener = (
+        _event: IpcRendererEvent,
+        update: AvailableUpdate | null,
+      ) => callback(update)
+
+      ipcRenderer.on(IPC_CHANNELS.updateChanged, listener)
+
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.updateChanged, listener)
+    },
   },
   cloud: {
     getConnection: () => ipcRenderer.invoke(IPC_CHANNELS.cloudGetConnection),

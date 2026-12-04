@@ -8,6 +8,7 @@ function createHandlers(): TrayHandlers {
     onNext: vi.fn(),
     onPrevious: vi.fn(),
     onShowWindow: vi.fn(),
+    onToggleUpdateNotices: vi.fn(),
     onQuit: vi.fn(),
   }
 }
@@ -18,6 +19,7 @@ describe('tray menu', () => {
     const template = buildTrayMenuTemplate(
       { currentTrackTitle: null, currentTrackId: null, isPlaying: false },
       handlers,
+      true,
     )
 
     expect(template[0]).toMatchObject({
@@ -44,6 +46,7 @@ describe('tray menu', () => {
         isPlaying: true,
       },
       handlers,
+      true,
     )
 
     expect(template[0]).toMatchObject({
@@ -62,6 +65,7 @@ describe('tray menu', () => {
         isPlaying: true,
       },
       handlers,
+      true,
     )
 
     expect(template[0]).not.toHaveProperty('icon')
@@ -77,6 +81,7 @@ describe('tray menu', () => {
         isPlaying: true,
       },
       handlers,
+      true,
       trackIcon,
     )
 
@@ -92,6 +97,7 @@ describe('tray menu', () => {
         isPlaying: false,
       },
       handlers,
+      true,
     )
 
     expect(template[3]).toMatchObject({ label: 'Tocar', enabled: true })
@@ -106,19 +112,22 @@ describe('tray menu', () => {
         isPlaying: true,
       },
       handlers,
+      true,
     )
 
     const previous = template[2]
     const toggle = template[3]
     const next = template[4]
     const show = template[6]
-    const quit = template[7]
+    const updates = template[7]
+    const quit = template[8]
 
     if (
       previous?.type === 'separator' ||
       toggle?.type === 'separator' ||
       next?.type === 'separator' ||
       show?.type === 'separator' ||
+      updates?.type === 'separator' ||
       quit?.type === 'separator'
     ) {
       throw new Error('expected clickable menu items')
@@ -132,12 +141,27 @@ describe('tray menu', () => {
     toggle?.click?.(undefined as never, undefined as never, undefined as never)
     next?.click?.(undefined as never, undefined as never, undefined as never)
     show?.click?.(undefined as never, undefined as never, undefined as never)
+    updates?.click?.(undefined as never, undefined as never, undefined as never)
     quit?.click?.(undefined as never, undefined as never, undefined as never)
 
     expect(handlers.onPrevious).toHaveBeenCalledOnce()
     expect(handlers.onTogglePlay).toHaveBeenCalledOnce()
     expect(handlers.onNext).toHaveBeenCalledOnce()
     expect(handlers.onShowWindow).toHaveBeenCalledOnce()
+    expect(handlers.onToggleUpdateNotices).toHaveBeenCalledOnce()
     expect(handlers.onQuit).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    true,
+    false,
+  ])('reflects whether update notices are enabled (%s)', (enabled) => {
+    const template = buildTrayMenuTemplate(
+      { currentTrackTitle: null, currentTrackId: null, isPlaying: false },
+      createHandlers(),
+      enabled,
+    )
+
+    expect(template[7]).toMatchObject({ type: 'checkbox', checked: enabled })
   })
 })

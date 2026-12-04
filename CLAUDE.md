@@ -37,7 +37,7 @@ Todo push na `main` publica os dois, no job `deploy` do `ci.yml`, depois que os 
 Automatizado com release-please (`release-please-config.json` + `.release-please-manifest.json` na raiz):
 
 1. Todo push na `main` atualiza um PR "chore(main): release X" com a próxima versão e o CHANGELOG de `apps/desktop`, gerados das mensagens de commit. Por isso os commits seguem Conventional Commits (`feat:`, `fix:`, `perf:` entram no CHANGELOG).
-2. Merge desse PR → tag `vX` + release **em rascunho** + instaladores de macOS/Windows/Linux anexados. Publicar a release é manual, pelo GitHub (os builds não são assinados).
+2. Merge desse PR → tag `vX` + release **em rascunho** + instaladores de macOS/Windows/Linux anexados. Publicar a release é manual, pelo GitHub (os builds não são assinados). Ao publicar, desmarque "Set as a pre-release" e marque "Set as the latest release": o aviso de versão nova do desktop só enxerga a release Latest.
 3. Botão: Actions → Release → Run workflow. Campo "versão" preenchido força a próxima versão (grava `release-as` na config; o workflow remove sozinho depois da release). Vazio, só roda o release-please na hora.
 4. Campo "reconstruir tag" no mesmo botão (ex.: `v0.1.0-beta.3`): gera de novo os instaladores de uma release existente e anexa a ela, substituindo os arquivos de mesmo nome.
 

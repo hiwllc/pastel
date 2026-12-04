@@ -26,6 +26,7 @@ import { PlayingIndicator } from './components/playing-indicator'
 import { PlaylistCloudIcon } from './components/playlist-cloud-status'
 import { ScanErrorNotice } from './components/scan-error-notice'
 import { Tooltip } from './components/tooltip'
+import { UpdateNotice } from './components/update-notice'
 import { LibraryProvider, useLibrary } from './library-context'
 import { MainScrollContext } from './main-scroll-context'
 import { PlayerProvider, usePlayer } from './player-context'
@@ -392,6 +393,12 @@ function LayoutContent() {
           {!isLoadingLibrary && hasTracks && currentTrack ? <Player /> : null}
         </MainScrollContext.Provider>
       </main>
+
+      <UpdateNotice
+        isPlayerVisible={
+          !isLoadingLibrary && hasTracks && currentTrack !== null
+        }
+      />
     </div>
   )
 }
