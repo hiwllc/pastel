@@ -1,6 +1,6 @@
 # Pastelplay
 
-Player/gerenciador de músicas **local**, construído com Electron + TypeScript. Roda 100% offline — lê e indexa arquivos de áudio direto do sistema de arquivos do seu computador, sem backend remoto e sem streaming.
+Player/gerenciador de músicas **local**, construído com Electron + TypeScript. Funciona sem internet e sem conta: lê e indexa arquivos de áudio direto do sistema de arquivos do seu computador. A internet é usada só em dois casos: pra enviar músicas à sua própria nuvem, se você conectar uma, e pra ver se há versão nova (uma consulta ao GitHub ao abrir e uma por dia, sem enviar nada da biblioteca; dá pra desligar no ícone da bandeja, em "Avisar sobre versões novas").
 
 > **Status: beta.** Em desenvolvimento ativo — funcionalidades centrais (biblioteca, player, playlists, favoritos) já funcionam. Veja o [`ROADMAP.md`](./ROADMAP.md) pra status detalhado de cada item.
 
@@ -14,6 +14,7 @@ Player/gerenciador de músicas **local**, construído com Electron + TypeScript.
 - Busca por título/artista (Biblioteca, Favoritas, Playlist) e por nome de playlist (Home, Playlists)
 - "Tocadas Recentemente" na Home, baseado em histórico real de reprodução
 - Ícone na bandeja do sistema (tray) com controles de reprodução — fechar a janela minimiza pro tray em vez de encerrar o app
+- Aviso quando sai uma versão nova, com link pra baixar
 - Sidebar colapsável (manual ou automática em janelas estreitas), layout responsivo
 
 ## Baixar

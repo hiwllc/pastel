@@ -6,12 +6,14 @@ export type TrayHandlers = {
   onNext: () => void
   onPrevious: () => void
   onShowWindow: () => void
+  onToggleUpdateNotices: () => void
   onQuit: () => void
 }
 
 export function buildTrayMenuTemplate(
   state: TrayPlayerState,
   handlers: TrayHandlers,
+  areUpdateNoticesEnabled: boolean,
   trackIcon?: NativeImage,
 ): Array<MenuItemConstructorOptions> {
   const hasTrack = state.currentTrackTitle !== null
@@ -40,6 +42,12 @@ export function buildTrayMenuTemplate(
     },
     { type: 'separator' },
     { label: 'Abrir Pastelplay', click: handlers.onShowWindow },
+    {
+      label: 'Avisar sobre versões novas',
+      type: 'checkbox',
+      checked: areUpdateNoticesEnabled,
+      click: handlers.onToggleUpdateNotices,
+    },
     { label: 'Sair', click: handlers.onQuit },
   ]
 }
